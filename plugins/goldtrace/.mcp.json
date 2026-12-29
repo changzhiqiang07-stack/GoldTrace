@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "goldtrace": {
+      "command": "python",
+      "args": [
+        "-B",
+        "-u",
+        "goldtrace.py"
+      ],
+      "cwd": "."
+    }
+  }
+}

@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pcb-art-studio"
+version = "4.12.2"
+description = "GoldTrace Studio — One-click artistic PCB board generator with vector ENIG gold lines and JLCPCB Gerber export"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    "python-multipart",
+    "numpy",
+    "opencv-python-headless",
+    "scipy",
+    "scikit-image",
+    "pillow",
+    "shapely>=2",
+    "httpx",
+    "pydantic>=2",
+    "vtracer>=1.0",
+    "gradio_client",
+    "onnxruntime>=1.16.0",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

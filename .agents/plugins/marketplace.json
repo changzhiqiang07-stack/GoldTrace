@@ -1,0 +1,20 @@
+{
+  "name": "goldtrace-local",
+  "interface": {
+    "displayName": "GoldTrace Studio"
+  },
+  "plugins": [
+    {
+      "name": "goldtrace",
+      "source": {
+        "source": "local",
+        "path": "./plugins/goldtrace"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Creativity"
+    }
+  ]
+}

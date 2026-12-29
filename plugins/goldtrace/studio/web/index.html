@@ -1,0 +1,647 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d0f14">
+  <title>GoldTrace Studio · 本地 AI 艺术板工作室</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./styles.css?v=4.12.5">
+  <link rel="stylesheet" href="./artwork.css?v=4.12.5">
+  <script src="viewer3d.js?v=4.12.5" defer></script>
+  <script type="module" src="./app.js?v=4.12.5"></script>
+</head>
+<body>
+  <header class="studio-header">
+    <div class="brand" title="GoldTrace Studio — 一键沉金艺术 PCB 工作室">
+      <span class="brand-icon" data-icon="chip"></span>
+      <div><h1>GoldTrace <em>Studio</em></h1><small>本地 AI 艺术板工作室<span id="studioVersion"></span></small></div>
+    </div>
+    <nav class="quick-actions" aria-label="图稿操作">
+      <div id="imageModes" class="segments" role="group" aria-label="原图数量">
+        <button data-images="single" aria-pressed="true" title="一张原图，正反面镜像贴合">单图</button>
+        <button data-images="dual" aria-pressed="false" title="分别导入正面和背面">双图</button>
+      </div>
+      <button id="importBtn" class="btn secondary"><i data-icon="upload"></i>导入正面图</button>
+      <button id="importBackTopBtn" class="btn secondary" hidden><i data-icon="upload"></i>导入背面图</button>
+      <button id="batchImportBtn" class="btn secondary" title="一次选择两张图，自动设为正面与背面"><i data-icon="upload"></i>批量导入正反图</button>
+      <button id="importShapeBtn" class="btn secondary" title="导入轮廓图或 Gerber ZIP / GKO。仅使用板框和内窗。"><i data-icon="upload"></i>导入板框</button>
+      <button id="demoBtn" class="tool"><i data-icon="gallery"></i>加载示例</button>
+      <button id="autoBtn" class="tool" disabled><i data-icon="spark"></i>推荐参数</button>
+    </nav>
+    <button id="drcBtn" class="drc-pill" aria-expanded="false" aria-controls="drcPopup">
+      <span class="dot"></span><span id="drcLabel">本地预检</span><i data-icon="chevron"></i>
+    </button>
+    <div class="exports">
+      <button id="artpackBtn" class="btn secondary" disabled>下载 SVG/PNG</button>
+      <button id="gerberBtn" class="btn secondary" title="压缩包中的彩印图仅供参考，生产用彩色丝印请从立创 EDA 专业版导出" disabled>下载 Gerber</button>
+      <button id="btn-export-epro" class="btn gold" title="自动补齐缺少的线稿，保留已有修改。下载后在嘉立创 EDA 专业版手动导入。" disabled><i data-icon="download"></i><span id="eproLabel" aria-live="polite">下载嘉立创工程 .epro</span></button>
+    </div>
+  </header>
+  <div id="edaDownloadNotice" hidden>
+    <div class="eda-download-text" role="status" aria-live="polite">
+      <span>已请求下载 <b id="edaFilename"></b></span>
+      <span>下载完成后，在嘉立创 EDA 专业版手动导入该工程。</span>
+    </div>
+    <a id="openEda" class="btn gold" href="https://pro.lceda.cn/editor" target="_blank" rel="noopener noreferrer">打开嘉立创 EDA ↗</a>
+    <button id="dismissEdaNotice" class="icon-btn" aria-label="关闭下载提示"><i data-icon="close"></i></button>
+  </div>
+  <main class="workspace">
+    <section id="stage" class="stage" aria-label="PCB 预览工作区">
+      <div class="stage-bar">
+        <div class="stage-title"><i data-icon="viewport"></i><b>设计画布</b><span class="bar-sep"></span><span id="fileName">未导入图稿</span></div>
+        <div class="stage-modes">
+          <div class="segments" role="group" aria-label="画布模式">
+            <button data-stage="top" disabled>2D 正面</button><button data-stage="bottom" disabled>2D 背面</button><button data-stage="3d" disabled>3D 成品</button>
+          </div>
+          <button id="flipBtn" class="tool" disabled>翻面</button>
+        </div>
+        <div id="tools2d" class="view-tools">
+          <button id="compareBtn" class="tool" aria-pressed="false" disabled><i data-icon="compare"></i>对比原图</button>
+          <button id="vectorBtn" class="tool" aria-pressed="false" disabled title="矢量金线叠加" aria-label="矢量金线叠加"><i data-icon="nodes"></i></button>
+          <span class="bar-sep"></span>
+          <button id="fitBtn" class="tool" disabled><i data-icon="fit"></i>适应窗口</button>
+        </div>
+        <div id="tools3d" class="view-tools" hidden>
+          <button class="tool" data-camera="front">正面</button><button class="tool" data-camera="back">背面</button>
+          <button class="tool" data-camera="hero">45° 展示</button><button class="tool" id="autoRotate" aria-pressed="false">自动旋转</button>
+        </div>
+      </div>
+      <div id="autoBackPill" hidden><span id="backSummary"></span><button id="pickStageBack">导入独立背面图</button></div>
+      <div class="draft">
+        <div class="unit-corner">mm</div>
+        <canvas id="rulerX" aria-hidden="true"></canvas><canvas id="rulerY" aria-hidden="true"></canvas>
+        <div id="viewport">
+          <canvas id="boardCanvas" tabindex="0" aria-label="PCB 图层预览，可滚轮缩放、拖动平移或双击适应窗口"></canvas>
+          <div id="pinArrow" aria-hidden="true" hidden></div>
+          <canvas id="canvas3d" hidden aria-label="3D 成品预览，可拖动旋转、滚轮缩放或双击恢复展示角度"></canvas>
+          <div class="view-tag"><span class="live-square"></span><span id="stageBadge">顶视图 · 正面</span><span class="bar-sep"></span><span id="viewName">成品预览</span></div>
+          <img id="pendingArtwork" alt="正在处理的原图" hidden>
+          <div id="loading" class="loading" hidden><span class="spinner"></span><span>正在处理</span></div>
+          <button id="retryFrame" class="retry-frame" hidden>重新加载预览</button>
+          <div id="emptyState">
+            <div class="empty-card">
+              <canvas id="sampleArt" width="760" height="420" aria-hidden="true"></canvas>
+              <h2 id="importTitle">单图生成双面板</h2>
+              <p id="importHint">导入一张原画，背面随正面镜像。需要不同图稿时，选择左上角「双图」。</p>
+              <div class="empty-actions">
+                <button class="btn gold" id="pickEmpty"><i data-icon="upload"></i>导入正面图</button>
+                <button class="btn codex-action" id="pickCodexSource" title="跳过本地提线，选图后只复制请求和本机链接。请粘贴到 Codex 继续。"><i data-icon="ink"></i>选图并复制 Codex 精绘请求</button>
+                <button class="btn secondary" id="demoEmpty" title="打开白板双面示例"><i data-icon="play"></i>白板示例</button>
+              </div>
+              <div class="paste-tip"><kbd>Ctrl</kbd> + <kbd>V</kbd><span>粘贴剪贴板图片</span></div>
+            </div>
+          </div>
+          <button id="compareHandle" role="slider" aria-label="原图与成品分界线" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" hidden><span>‹ ›</span></button>
+          <div id="hud" aria-label="图稿测量" hidden>
+            <span>板框 <b id="hudSize"></b></span>
+            <span>主 / 次线 <b id="hudStrokes"></b></span>
+            <span><span id="hudAreaSide"></span> <b id="hudArea"></b></span>
+            <span>处理耗时 <b id="hudTime"></b></span>
+          </div>
+          <div class="axis" aria-hidden="true"><span>Y</span><span>X</span></div>
+        </div>
+        <div class="stage-controls">
+          <button id="proofToggle" class="btn secondary" aria-pressed="false" hidden><i data-icon="nodes"></i><span id="proofLabel">高清金线</span></button>
+          <button id="proofColorToggle" class="btn secondary" aria-pressed="false" aria-describedby="proofColorHint" title="本地模拟彩印与金线叠合，保留倍率和位置" hidden>叠加彩印</button>
+          <div id="proofZoom" class="segments" role="group" aria-label="局部放大倍率" hidden>
+            <button data-proof-zoom="1">全板</button>
+            <button data-proof-zoom="4">4×</button>
+            <button data-proof-zoom="12">12×</button>
+          </div>
+          <div class="light-box" id="lightBox">
+            <label for="lightAngle"><i data-icon="sun"></i>光泽角度</label><input id="lightAngle" type="range" min="0" max="360" value="35" disabled><output id="lightValue" for="lightAngle">35°</output>
+            <label class="follow"><input id="followLight" type="checkbox" role="switch" disabled>跟随鼠标打光</label>
+          </div>
+          <div class="zoom-box">
+            <button id="zoomOut" class="icon-btn" aria-label="缩小" disabled><i data-icon="minus"></i></button><output id="zoomReadout">100%</output><button id="zoomIn" class="icon-btn" aria-label="放大" disabled><i data-icon="plus"></i></button>
+          </div>
+        </div>
+        <div class="layers-bar"><i data-icon="layers" aria-label="图层视图"></i><div id="layerBar" role="group" aria-label="预览图层"></div></div>
+      </div>
+    </section>
+    <aside class="inspector" aria-label="工艺参数">
+      <div class="dock-head">
+        <i data-icon="settings"></i><h2>工艺参数</h2>
+        <button class="tool" id="openProject" title="载入本地 .gtpcb 项目">打开项目</button>
+        <button class="tool" id="saveProject" title="下载 .gtpcb 项目，保留图稿、线稿、局部修改和参数 (Ctrl + S)" aria-keyshortcuts="Control+s" disabled>保存项目</button>
+      </div>
+      <div id="compactActions"></div>
+      <div class="dock-scroll">
+        <section class="standalone-box" id="standaloneBox" aria-labelledby="standaloneTitle">
+          <div class="standalone-head">
+            <span id="standaloneTitle">✨ 独立高精提线</span>
+            <span id="hfTokenBadge" class="hf-badge">未配置</span>
+          </div>
+          <label class="provider-label" for="lineartProvider">高精提线引擎</label>
+          <select id="lineartProvider" class="provider-select" aria-label="高精提线引擎">
+            <option value="modelscope">魔搭 ModelScope · Qwen-Image-Edit-2511（国内免翻墙免费）</option>
+            <option value="nvidia_nim">NVIDIA NIM · FLUX.1-Kontext-Dev（免费 40次/分）</option>
+            <option value="zerogpu">Hugging Face ZeroGPU · FLUX.1-Kontext-Dev</option>
+            <option value="gemini">Google Gemini API · Nano Banana / 图像编辑</option>
+            <option value="openai_compat">OpenAI / 自定义兼容 API（GPT Image / 中转站）</option>
+          </select>
+          <div id="zerogpuTokenBox" class="standalone-body">
+            <div class="hf-row">
+              <input id="hfTokenInput" type="password" autocomplete="off" aria-label="API Key 或 Access Token" placeholder="API Key / Token">
+              <button id="hfTokenSave" type="button" class="tool">保存</button>
+              <button id="hfTokenClear" type="button" class="tool" title="清除当前引擎已保存的 Key">清除 Key</button>
+            </div>
+            <small class="field-hint" id="providerKeyHint"><a id="providerKeyLink" href="https://modelscope.cn/my/myaccesstoken" target="_blank" rel="noopener">获取 Key</a> · <span id="providerNote"></span></small>
+            <details class="provider-advanced" id="providerAdvanced">
+              <summary>模型 ID / 高级设置</summary>
+              <label class="provider-label" for="providerModel">模型 ID</label>
+              <input id="providerModel" type="text" autocomplete="off" spellcheck="false" placeholder="留空使用默认模型">
+              <div id="providerBaseUrlRow" hidden>
+                <label class="provider-label" for="providerBaseUrl">Base URL</label>
+                <input id="providerBaseUrl" type="text" autocomplete="off" spellcheck="false" placeholder="https://api.openai.com/v1">
+              </div>
+              <button id="providerAdvSave" type="button" class="btn secondary mini">保存高级设置</button>
+            </details>
+          </div>
+          <div class="extract-actions">
+            <button id="zerogpuExtractBtn" type="button" class="btn gold zerogpu-cta" disabled>✨ 一键高精提线<span id="zerogpuExtractSide"></span></button>
+            <div id="extractProgressBar" class="extract-progress" hidden>
+              <span class="spinner" aria-hidden="true"></span>
+              <span id="extractProgressText">正在提取…</span>
+              <span id="extractTimer" class="extract-timer">0s</span>
+              <button id="extractCancelBtn" type="button" class="btn secondary mini">取消本次提线</button>
+            </div>
+            <div id="extractErrorBox" class="extract-error" role="alert" hidden>
+              <div id="extractErrorText" class="extract-error-text"></div>
+              <div class="extract-error-actions">
+                <button id="extractFallbackLocal" type="button" class="btn secondary mini">改用内置本地提线</button>
+                <button id="extractCopyError" type="button" class="tool">复制错误</button>
+                <button id="extractCloseError" type="button" class="tool" aria-label="关闭错误提示">关闭</button>
+              </div>
+            </div>
+          </div>
+          <details class="web-bridge" id="webBridgeBox">
+            <summary>🌐 Gemini / GPT 网页会员直连（免 API 费）</summary>
+            <div class="web-bridge-body">
+              <small class="field-hint">先复制提示词，连同原图发给 Gemini（Nano Banana）或 ChatGPT 网页版；出图后回到这里粘贴或导入，自动 comb8 贴合。</small>
+              <div class="web-bridge-actions">
+                <button id="copyBridgePrompt" type="button" class="tool">复制提线提示词</button>
+                <button id="pasteBridgeLineart" type="button" class="tool">粘贴 / 导入网页出图并自动贴合</button>
+              </div>
+              <input id="bridgeFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/bmp" hidden>
+              <small class="field-hint" id="bridgePasteHint" hidden>已准备接收：直接按 Ctrl+V 粘贴图片，或再点一次选择文件。</small>
+            </div>
+          </details>
+          <button id="builtinExtractBtn" type="button" class="btn secondary builtin-cta" disabled title="使用升级版内置本地算法提取线稿（纯黑白线稿与简单平涂图免外网/免Token）">⚡ 内置本地提线（简单图免网）</button>
+          <div id="lineartSourceBadge" class="lineart-source-badge preview" role="status" aria-live="polite">当前：普通边缘预览（请点上方一键高精提线）</div>
+          <small id="engineModeHint" class="field-hint">导入图片后只是普通边缘预览，不是高精线稿。选择引擎并点「✨ 一键高精提线」，云端出图后会在本机用 comb8 贴合到原图。</small>
+        </section>
+        <fieldset id="inspectorFields" disabled>
+          <section class="craft-mode">
+            <div class="craft-heading">
+              <h3 id="craftTitle">双面制板工艺</h3>
+              <span id="finishLabel"></span>
+              <button id="restoreWhiteBoard" class="tool" title="按原图比例恢复圆角白板，白油黑字 OSP，保留图稿和局部修改">恢复白板</button>
+            </div>
+            <div class="craft-options">
+            <div id="craftModes" class="segments" role="group" aria-label="制板工艺">
+              <button data-craft="color">彩印</button>
+              <button data-craft="mask">阻焊字符</button>
+            </div>
+            <label class="enig-choice" title="整板沉金。取消后彩印保留原画，阻焊字符使用 OSP。">
+              <input id="enigChoice" type="checkbox" checked>沉金
+            </label>
+            </div>
+            <div id="fillOptions" hidden>
+              <div class="field-label"><span id="fillLabel">人物铺色</span><small id="fillSide"></small></div>
+              <div id="fillModes" class="segments" role="group" aria-labelledby="fillLabel fillSide">
+                <button data-fill-mode="unified" title="主体统一覆铜，保留线稿">统一底色</button>
+                <button data-fill-mode="lines" title="取消自动铺色，保留手动添加的图案">只留线稿</button>
+                <button data-fill-mode="tone" title="根据原图明暗分配字符高光和覆铜">明暗分色</button>
+                <button data-fill-mode="regions" title="按画面分区分配阻焊、覆油铜和字符，沉金工艺另加金线">分区配色</button>
+              </div>
+              <div id="subtractiveControls" class="controls" hidden></div>
+              <label class="text-row" id="frontLabelRow" hidden>正面斜排字<input id="front_label" type="text" maxlength="10"></label>
+            </div>
+            <small id="craftBadge">嘉立创白油彩印 + 局部沉金</small>
+            <div id="activeBackControls" class="controls" hidden></div>
+            <div id="inkEdgeControls" hidden>
+              <div class="field-label"><span id="inkEdgeLabel">彩印边缘</span><small id="inkEdgeSide"></small></div>
+              <div id="inkEdgeModes" class="segments" role="group" aria-labelledby="inkEdgeLabel inkEdgeSide" aria-describedby="inkEdgeHint">
+                <button data-ink-mode="fitted">贴合金线</button>
+                <button data-ink-mode="clearance">预留间距</button>
+              </div>
+              <div id="inkClearance" hidden></div>
+              <small id="inkEdgeHint"></small>
+            </div>
+            <small id="finishWarning" hidden></small>
+            <small id="proofColorHint" hidden>彩印叠合为本地模拟，实际对位和色差需打样确认。</small>
+            <small class="coupon-hint">用券资格以嘉立创下单页为准。</small>
+            <button id="generateBoard" class="btn gold" disabled><i data-icon="spark"></i>一键生成双面板</button>
+            <button id="editArtwork" class="btn secondary" disabled><i data-icon="tone"></i>区域改色 / 加字</button>
+            <p id="generateHint">导入正面图后可生成双面板。</p>
+            <details class="codex-optional" id="codexOptional" hidden>
+              <summary>Codex 辅助指令（可选）</summary>
+            <div id="codexActions" hidden>
+              <button id="copyCodexPair" class="btn codex-action" aria-describedby="codexHint" hidden disabled>
+                <i data-icon="layers"></i>复制正反两面精绘请求
+              </button>
+              <button id="copyCodexRequest" class="btn codex-action" aria-describedby="codexHint" disabled>
+                <i data-icon="copy"></i>复制 Codex 精绘请求<span id="codexFace"></span>
+              </button>
+              <p id="codexHint"></p>
+            </div>
+            </details>
+          </section>
+          <section class="gold-mask-card controls" id="goldMaskCard" aria-labelledby="lineartTitle">
+            <h3 id="lineartTitle">线稿与蒙版<span id="goldMaskSide">正面</span></h3>
+            <div class="lineart-actions" id="lineartEdit">
+              <button id="localLineart" class="btn secondary"><i data-icon="spark"></i><span id="localLineartLabel">独立 AI 提线</span></button>
+              <button id="editMirrorSource" class="btn secondary" hidden>切到正面编辑</button>
+              <button id="uploadGoldMask" class="btn secondary"><i data-icon="upload"></i><span id="uploadGoldMaskLabel">导入线稿</span></button>
+            </div>
+            <div class="lineart-actions" id="lineartChooseSide" hidden>
+              <button id="editTop" class="btn secondary">编辑正面</button>
+              <button id="editBottom" class="btn secondary">编辑背面</button>
+            </div>
+            <div id="goldMaskInfo" hidden><span id="goldMaskName"></span><span id="goldMaskPolarity"></span></div>
+            <div id="inkGuardControls" hidden>
+              <div class="ink-check-head">
+                <span>精绘校正</span>
+                <button type="button" id="openInkCheck" class="tool" aria-haspopup="dialog">查看核对图</button>
+              </div>
+              <div id="inkGuardModes" class="segments" role="group" aria-label="精绘校正" aria-describedby="inkGuardReport">
+                <button type="button" data-ink-guard="off">原稿</button>
+                <button type="button" data-ink-guard="contour">轮廓校正</button>
+                <button type="button" data-ink-guard="balanced">校正并减密</button>
+              </div>
+              <small id="inkGuardReport" aria-live="polite"></small>
+              <small id="inkPinHint" hidden>已保留手动对位点，请检查局部是否重复校正。</small>
+            </div>
+            <div id="colorLineControls" hidden>
+              <div id="colorLineModes" class="segments" role="group" aria-label="彩印金线" aria-describedby="colorLineHint">
+                <button type="button" data-color-line-mode="master">完整线稿</button>
+                <button type="button" data-color-line-mode="registered">贴合原图</button>
+              </div>
+              <small id="colorLineHint"></small>
+              <div id="colorLineInputs" class="controls" hidden>
+                <label class="control">
+                  <span class="control-head">金线宽度<output for="colorLineWidth"></output></span>
+                  <input type="range" id="colorLineWidth" min=".13" max=".30" step=".01" value=".14" aria-label="金线宽度">
+                </label>
+                <label class="control">
+                  <span class="control-head">金线密度<output for="colorLineDensity"></output></span>
+                  <input type="range" id="colorLineDensity" min=".1" max=".9" step=".01" value=".5" aria-label="金线密度">
+                </label>
+                <div id="pinControls" hidden>
+                  <div class="pin-actions">
+                    <button id="pinToggle" type="button" class="tool" aria-pressed="false" aria-describedby="pinHint">微调对位</button>
+                    <button id="pinUndo" type="button" class="tool" title="撤销当前面的上一次微调" disabled>撤销一步</button>
+                    <button id="pinReset" type="button" class="tool" title="清除当前面的全部微调" disabled>复原全部</button>
+                  </div>
+                  <small id="pinHint" aria-live="polite" hidden></small>
+                </div>
+              </div>
+            </div>
+            <div id="topMaskControls" class="controls" hidden></div>
+            <div id="bottomMaskControls" class="controls" hidden></div>
+            <p id="editHint">提取或导入线稿后，可以局部补线和擦除。</p>
+            <button id="editLineart" class="btn secondary" hidden><i data-icon="nodes"></i>局部编辑线稿</button>
+            <div id="lineartFileActions" hidden>
+              <button id="saveLineart" class="tool" title="仅下载提取或导入的原始线稿 PNG。局部修改请用「保存项目」保留。"><i data-icon="download"></i>下载原稿</button>
+              <button id="saveCorrected" class="tool" hidden title="下载上板前的校正线稿 PNG，不包含对位和笔刷。">下载校正稿</button>
+              <button id="clearGoldMask" class="tool">清除线稿</button>
+            </div>
+          </section>
+          <section class="controls region-card" id="regionToolsCard" aria-labelledby="regionToolsTitle">
+            <h3 id="regionToolsTitle">区域点选与工艺覆写<span id="regionSideTag">正面</span></h3>
+            <div class="region-toggle-row">
+              <button id="regionSelectToggle" type="button" class="btn secondary">开启画布点选区域</button>
+            </div>
+            <div id="regionToolRow" class="segments" role="group" aria-label="选区工具">
+              <button type="button" data-region-tool="pick" aria-pressed="true">点选</button>
+              <button type="button" data-region-tool="brush_add" aria-pressed="false">画笔加选</button>
+              <button type="button" data-region-tool="brush_erase" aria-pressed="false">橡皮擦</button>
+            </div>
+            <div id="regionBrushOpts" class="region-subopts" hidden>
+              <label class="range-mini"><span class="control-head">笔刷大小 <span id="regionBrushVal">18 px</span></span>
+                <input id="regionBrushSize" type="range" min="6" max="60" step="2" value="18">
+              </label>
+            </div>
+            <div id="regionModeRow" class="segments" role="group" aria-label="点选模式">
+              <button type="button" data-region-mode="enclosed" aria-pressed="true">线稿封闭区</button>
+              <button type="button" data-region-mode="subject" aria-pressed="false">同色主体扩展</button>
+            </div>
+            <div id="regionSubjectOpts" class="region-subopts">
+              <label class="range-mini"><span class="control-head">色差容差 <span id="regionTolVal">22</span></span>
+                <input id="regionTol" type="range" min="10" max="45" step="1" value="22">
+              </label>
+              <label class="check-mini" id="regionGlobalRow"><input id="regionGlobalSimilar" type="checkbox">全局匹配同色（不限相邻）</label>
+            </div>
+            <small id="regionSelectHint" class="field-hint">点击画布选区；Shift+点加选，Alt+点减选。</small>
+            <div id="regionActiveBar" class="region-active-bar" hidden>
+              <div class="region-sel-meta">
+                <span id="regionSelStats">已选 0 px</span>
+                <div class="region-sel-btns">
+                  <button id="regionSelUndo" type="button" class="tool" disabled>撤销</button>
+                  <button id="regionSelClear" type="button" class="tool">清除</button>
+                </div>
+              </div>
+              <div class="region-apply-row">
+                <button type="button" class="btn gold region-apply" data-region-action="solid_gold">整体沉金</button>
+                <button type="button" class="btn secondary region-apply" data-region-action="line_only">仅留金线</button>
+                <button type="button" class="btn secondary region-apply" data-region-action="suppress">屏蔽沉金</button>
+              </div>
+            </div>
+            <div id="regionLayerList" class="region-layer-list"></div>
+          </section>
+          <details class="polish-card" id="polishCard">
+            <summary><i data-icon="spark"></i>线条抛光与热重载<i data-icon="chevron"></i></summary>
+            <div class="detail-body controls">
+              <label class="range-mini"><span class="control-head">碎点与封闭孤岛清理 <span id="speckleVal">0 px</span></span>
+                <input id="speckleCleanup" type="range" min="0" max="200" step="2" value="0">
+              </label>
+              <small class="field-hint">清除小于该像素面积的杂点并填补封闭小针孔，单调无膨胀。</small>
+              <label class="range-mini"><span class="control-head">保细线边缘平滑 <span id="edgeSmoothVal">0</span></span>
+                <input id="edgeSmooth" type="range" min="0" max="12" step="1" value="0">
+              </label>
+              <small class="field-hint">平滑锯齿阶梯边缘，同时保护 1–2px 细线不断裂。</small>
+              <div class="hotreload-box">
+                <button id="openExternalLineart" type="button" class="btn secondary">用外部画图软件打开线稿</button>
+                <label class="check-mini"><input id="hotReloadToggle" type="checkbox">外部画图 Ctrl+S 自动刷新</label>
+                <small id="hotReloadPath" class="field-hint" hidden></small>
+              </div>
+            </div>
+          </details>
+          <details class="shading-card" id="monoShadingCard" open>
+            <summary><i data-icon="tone"></i>无彩印阴影层次<i data-icon="chevron"></i></summary>
+            <div class="detail-body controls">
+              <div id="monoShadingDisabledNote" class="shading-disabled-note" hidden>
+                <span>当前为彩印工艺，阴影层次仅在阻焊字符 / 纯沉金模式生效。</span>
+                <button id="switchToMonoCraftBtn" type="button" class="btn secondary mini">切到阻焊字符模式</button>
+              </div>
+              <div id="monoShadingModes" class="segments shading-grid" role="group" aria-label="无彩印阴影模式">
+                <button type="button" data-mono-shading="none" aria-pressed="true">无阴影</button>
+                <button type="button" data-mono-shading="four_tone" aria-pressed="false">四阶分色</button>
+                <button type="button" data-mono-shading="halftone" aria-pressed="false">漫画网点</button>
+                <button type="button" data-mono-shading="hatching" aria-pressed="false">45°斜排线</button>
+              </div>
+              <label class="range-mini"><span class="control-head">阴影强度 / 密度 <span id="monoShadingStrengthVal">55</span></span>
+                <input id="monoShadingStrength" type="range" min="0" max="100" step="1" value="55">
+              </label>
+              <label class="check-mini"><input id="monoProtectSkin" type="checkbox" checked>肤色保护（保持人脸干净无杂点）</label>
+              <small id="monoShadingHint" class="field-hint">仅在「阻焊字符 / 纯沉金」无彩印模式下生效：四阶分色利用阻焊盖铜与沉金呈现明暗层次，漫画网点/斜排线适合白油黑字或黑油白字高反差板。</small>
+            </div>
+          </details>
+          <section class="presets"><h3>一键风格预设</h3><div id="presetGrid"></div></section>
+          <details open><summary><i data-icon="layers"></i>颜色与表面工艺<i data-icon="chevron"></i></summary>
+            <div class="detail-body controls">
+              <div><div class="field-label">表面工艺</div><div id="finishPills" class="segments" role="group" aria-label="表面工艺"></div></div>
+              <div><div class="field-label" id="frameLabel">烫金卡框</div><div id="framePills" class="segments" role="group" aria-labelledby="frameLabel"></div></div>
+              <div id="colorControls" class="controls"></div>
+              <div><div class="field-label">阻焊颜色<output id="colorName">白色</output></div><div id="maskSwatches" role="group" aria-label="阻焊颜色"></div>
+                <small id="maskHint" class="field-hint">彩印工艺固定白油打底</small></div>
+              <div id="silkColorBox" hidden><div class="field-label">字符颜色<output id="silkColorName">白色</output></div><div id="silkSwatches" role="group" aria-label="字符颜色"></div>
+                <small class="field-hint">嘉立创 5 色字符油墨（白/黑/红/蓝/黄）</small></div>
+            </div>
+          </details>
+          <details id="backDesign"><summary><i data-icon="gallery"></i>背面艺术板设计<i data-icon="chevron"></i></summary>
+            <div class="detail-body controls" id="backSettings">
+              <div id="backControls" class="controls"></div>
+              <div id="backMaskColor" hidden>
+                <div class="field-label">背面阻焊颜色<output id="backColorName"></output></div><div id="backSwatches" role="group" aria-label="背面阻焊颜色"></div>
+                <div id="backSilkBox" hidden><div class="field-label">背面字符颜色<output id="backSilkColorName"></output></div><div id="backSilkSwatches" role="group" aria-label="背面字符颜色"></div></div>
+              </div>
+              <div class="back-actions"><button id="uploadBack" class="btn secondary"><i data-icon="upload"></i>上传背面图</button><button id="clearBack" class="tool" hidden>清除背面图</button></div>
+              <div id="backTitles" class="controls">
+                <label class="text-row">卡背主标题<input id="back_title" type="text" maxlength="48"></label>
+                <label class="text-row">卡背副标题<input id="back_subtitle" type="text" maxlength="64"></label>
+              </div>
+            </div>
+          </details>
+          <details open><summary><i data-icon="layers"></i>板型 / 异形切割<i data-icon="chevron"></i></summary>
+            <div class="detail-body">
+              <div class="shape-grid" role="group" aria-label="异形板型">
+                <button data-board-shape="rounded_rect">圆角卡</button>
+                <button data-board-shape="chamfer_card" title="横向 86:54，右上角斜切">切角横卡</button>
+                <button data-board-shape="open_frame" title="从画面主体生成外形和负空间镂空">镂空画框</button>
+                <button data-board-shape="arknights_pass" title="明日方舟罗德岛通行证（挂绳槽+双孔+侧切口）">方舟通行证</button>
+                <button data-board-shape="auto_silhouette" title="自动抠图异形">人物剪影</button>
+                <button data-board-shape="popout_frame">破框立绘</button>
+                <button data-board-shape="portrait_frame" title="上半部沿人物外轮廓，下半部连成矩形">立绘越框</button>
+                <button data-board-shape="work_badge" title="横向双孔，可在下方关闭长圆挂槽">双孔工牌</button>
+                <button data-board-shape="torii_gate" title="内置对称双窗模板，实物板框可通过 Gerber 导入">鸟居异形</button>
+                <button data-board-shape="gothic_arch">哥特拱门</button>
+                <button data-board-shape="circle_badge">圆形挂件</button>
+                <button data-board-shape="standee" title="带插槽榫">桌面立牌</button>
+                <button data-board-shape="custom_mask">自定义轮廓</button>
+              </div>
+              <div id="shapeOptions">
+                <div class="controls" id="shapeControls"></div>
+                <p class="field-hint" id="shapeFitHint" hidden></p>
+              </div>
+              <div class="shape-actions">
+                <button id="uploadShapeMask" class="btn secondary"><i data-icon="upload"></i>导入板框</button>
+                <button id="drawShape" class="btn secondary" disabled><i data-icon="ink"></i>手绘板型</button>
+              </div>
+              <p class="field-hint" id="shapeHint">透明图取轮廓，黑白图保留白色。Gerber ZIP / GKO 仅导入板框和内窗。</p>
+            </div>
+          </details>
+          <details open><summary><i data-icon="nodes"></i>沉金线条精绘<i data-icon="chevron"></i></summary><div class="detail-body controls" id="goldControls"></div></details>
+          <details><summary><i data-icon="tone"></i>智能分层与明暗<i data-icon="chevron"></i></summary><div class="detail-body controls" id="toneControls"></div></details>
+          <details><summary><i data-icon="ruler"></i>板框与预检规则<i data-icon="chevron"></i></summary><div class="detail-body controls" id="boardControls"></div></details>
+        </fieldset>
+        <section class="report"><h3><i data-icon="shield"></i>本地预检报告</h3><p class="field-hint">制板前请在立创 EDA 专业版运行官方 DRC。</p><ul id="drcList"><li>导入图稿后查看检查结果</li></ul></section>
+      </div>
+    </aside>
+  </main>
+  <footer class="status-bar"><span><i class="status-dot"></i><span id="statusText" role="status">工作室就绪</span></span><span><i data-icon="mouse"></i>滚轮缩放<span class="bar-sep"></span><span id="dragHint">拖动平移</span><span class="bar-sep"></span><span id="resetHint">双击适应窗口</span></span><span><i data-icon="local"></i>本地工作区</span></footer>
+  <section id="drcPopup" class="popover" aria-labelledby="drcTitle" hidden><div class="popover-head"><h2 id="drcTitle">本地预检详情</h2><button id="drcClose" class="icon-btn" aria-label="关闭详情"><i data-icon="close"></i></button></div><p class="field-hint">本地预检仅供参考。制板前请在立创 EDA 专业版运行官方 DRC。</p><ul id="drcPopupList"><li>导入图稿后查看检查结果</li></ul></section>
+  <div id="dropOverlay" hidden><div><i data-icon="upload"></i>松开以导入图稿或 Gerber 板框</div></div>
+  <div id="toastRegion" aria-live="polite"></div>
+  <input id="batchFileInput" type="file" accept="image/*" multiple hidden>
+  <input id="fileInput" type="file" accept="image/*" multiple hidden>
+  <input id="codexSourceInput" type="file" accept="image/png,image/jpeg,image/webp,image/bmp" hidden>
+  <input id="codexReplaceInput" type="file" accept="image/png,image/jpeg,image/webp,image/bmp" hidden>
+  <input id="projectInput" type="file" accept=".gtpcb" hidden>
+  <input id="backFileInput" type="file" accept="image/*" hidden>
+  <input id="goldMaskInput" type="file" accept="image/*" hidden>
+  <input id="shapeMaskInput" type="file" accept="image/*,.zip,.gko" hidden>
+  <dialog id="codexPairDialog" aria-labelledby="codexPairTitle">
+    <div class="popover-head">
+      <h2 id="codexPairTitle">确认正反面</h2>
+      <button class="icon-btn" id="cancelCodexPair" aria-label="取消双图精绘"><i data-icon="close"></i></button>
+    </div>
+    <div class="pair-images">
+      <button class="pair-face" aria-label="选择或更换正面图">
+        <strong>正面</strong><img alt="正面原图" hidden><span>选择正面图</span>
+      </button>
+      <button class="pair-face" aria-label="选择或更换背面图">
+        <strong>背面</strong><img alt="背面原图" hidden><span>选择背面图</span>
+      </button>
+    </div>
+    <p id="codexPairHint" aria-live="polite"></p>
+    <div class="pair-controls">
+      <button id="swapCodexPair" class="btn secondary">互换正反面</button>
+      <button id="submitCodexPair" class="btn gold" disabled><i data-icon="copy"></i>复制两面精绘请求</button>
+    </div>
+  </dialog>
+  <dialog id="inkCheckDialog" aria-labelledby="inkCheckTitle">
+    <form method="dialog" class="popover-head">
+      <h2 id="inkCheckTitle">精绘核对图</h2>
+      <button type="button" id="inkCheckZoom" class="tool" hidden>原始大小</button>
+      <button class="icon-btn" aria-label="关闭核对图" autofocus><i data-icon="close"></i></button>
+    </form>
+    <p id="inkCheckStatus" role="status"></p>
+    <div id="inkCheckBody"><img id="inkCheckImage" alt="原图、精绘母稿与校正结果对照" hidden></div>
+  </dialog>
+  <dialog id="codexCopyDialog" aria-labelledby="codexCopyTitle">
+    <form method="dialog">
+      <div class="popover-head">
+        <h2 id="codexCopyTitle">手动复制精绘请求</h2>
+        <button class="icon-btn" aria-label="关闭复制窗口"><i data-icon="close"></i></button>
+      </div>
+      <p>浏览器未能写入剪贴板。按 Ctrl+C 复制下方文字，再粘贴到 Codex。</p>
+      <textarea id="codexRequestText" aria-label="Codex 精绘请求和本机链接" readonly rows="10" spellcheck="false"></textarea>
+    </form>
+  </dialog>
+  <dialog id="artworkEditor" aria-labelledby="artTitle">
+    <div class="art-header">
+      <h2 id="artTitle">区域改色 / 加字</h2>
+      <div class="segments" role="group" aria-label="参考底图">
+        <button data-art-view="original">原图</button>
+        <button data-art-view="composite" title="提交前的成品预览">成品</button>
+      </div>
+      <div class="art-history">
+        <button id="artUndo" class="tool" title="撤销 (Ctrl + Z)">撤销</button>
+        <button id="artRedo" class="tool" title="重做 (Ctrl + Y)">重做</button>
+        <button id="artReset" class="tool" title="清空当前面和当前工艺的改色、文字和图案，可撤销">清空修改</button>
+      </div>
+    </div>
+    <div class="art-work">
+      <div class="art-left">
+        <div class="art-stage">
+          <canvas id="artCanvas" tabindex="0" aria-label="点选区域或拖动文字和图案，滚轮缩放，空格拖动画布"></canvas>
+          <div id="artBusy" role="status">正在加载图稿…</div>
+        </div>
+        <div class="art-nav">
+          <button id="artPan" class="tool" aria-pressed="false" title="也可按空格拖动">平移</button>
+          <button id="artMinus" class="icon-btn" aria-label="缩小"><i data-icon="minus"></i></button>
+          <output id="artZoom">100%</output>
+          <button id="artPlus" class="icon-btn" aria-label="放大"><i data-icon="plus"></i></button>
+          <button id="artFit" class="tool">全板</button>
+        </div>
+      </div>
+      <fieldset id="artPanel" disabled>
+        <div class="segments art-tabs" role="group" aria-label="编辑类型">
+          <button data-art-mode="region">改色</button>
+          <button data-art-mode="text">文字</button>
+          <button data-art-mode="pattern">图案</button>
+        </div>
+        <div class="art-stack" id="artRegion">
+          <div class="segments" id="artSmart" role="group" aria-label="智能选区">
+            <button data-art-tool="pick">智能点选</button>
+            <button data-art-tool="add">加选</button>
+            <button data-art-tool="subtract">减选</button>
+          </div>
+          <div class="segments" role="group" aria-label="手动修正选区">
+            <button data-art-tool="brush">刷选</button>
+            <button data-art-tool="erase">擦选</button>
+            <button id="artDeselect">取消选区</button>
+          </div>
+          <label class="control" id="artToleranceRow">
+            <span class="control-head">点选灵敏度<output id="artToleranceValue" for="artTolerance"></output></span>
+            <input type="range" id="artTolerance" min="0.4" max="1.8" step="0.05" value="1">
+          </label>
+          <label class="control" id="artBrushRow">
+            <span class="control-head">笔宽<output id="artBrushValue" for="artBrush"></output></span>
+            <input type="range" id="artBrush" min="0.15" max="10" step="0.05" value="2">
+          </label>
+        </div>
+        <div id="artTextBox" class="art-stack" hidden>
+          <input type="text" id="artText" placeholder="输入文字" aria-label="文字内容" maxlength="64">
+          <select id="artFont" aria-label="字体">
+            <option value="sans">黑体</option><option value="serif">宋体</option><option value="kai">楷体</option>
+          </select>
+        </div>
+        <div id="artPatternBox" class="art-stack" hidden>
+          <div class="segments" role="group" aria-label="图案">
+            <button data-art-pattern="star" aria-label="星星">★</button>
+            <button data-art-pattern="heart" aria-label="爱心">♥</button>
+            <button data-art-pattern="moon" aria-label="月亮">☾</button>
+            <button data-art-pattern="spark" aria-label="闪光">✦</button>
+          </div>
+          <input type="file" id="artFile" accept="image/png" hidden>
+          <button class="btn secondary" id="artUpload"><i data-icon="upload"></i>上传 PNG 图案</button>
+          <label id="artOriginalColors" hidden><input id="artKeepColors" type="checkbox" checked>使用图案原色</label>
+        </div>
+        <label id="artSizeRow" class="control" hidden>
+          <span class="control-head">图文宽度<output id="artSizeValue" for="artSize"></output></span>
+          <input type="range" id="artSize" min="2" max="100" step="0.5" value="26">
+        </label>
+        <p id="artHint"></p>
+        <div class="art-stack" id="artRGB">
+          <label class="art-color">彩印颜色<input id="artColor" type="color" value="#d95c70"><output id="artHex" for="artColor"></output></label>
+          <label id="artShadeRow"><input id="artShade" type="checkbox" checked>保留原图阴影</label>
+        </div>
+        <div class="art-stack" id="artMaterials" hidden>
+          <h3>选择材质</h3>
+          <div class="art-materials">
+            <button data-art-alpha="10">阻焊底</button><button data-art-alpha="20">覆油铜</button>
+            <button data-art-alpha="30">丝印</button><button data-art-alpha="40">沉金</button>
+          </div>
+          <div id="artKeepLinesRow" class="art-stack" hidden>
+            <label><input id="artKeepLines" type="checkbox" aria-describedby="artLinesHint" checked>保留线稿</label>
+            <small id="artLinesHint" class="field-hint">提交后在成品预览中查看实际避让效果。</small>
+          </div>
+        </div>
+        <button id="artApply" class="btn secondary">应用改色</button>
+        <button id="artRestore" class="tool">还原选区内的修改</button>
+      </fieldset>
+    </div>
+    <div class="art-footer">
+      <span id="artNotice" role="status"></span>
+      <button class="btn secondary" id="artCancel">取消</button>
+      <button class="btn gold" id="artSave" disabled>提交修改</button>
+    </div>
+  </dialog>
+  <dialog id="lineEditor" aria-labelledby="editorTitle">
+    <div class="editor-head">
+      <h2 id="editorTitle">局部编辑线稿</h2>
+      <div class="segments" role="group" aria-label="编辑底图">
+        <button data-edit-view="composite">当前成品</button>
+        <button data-edit-view="original">原图</button>
+      </div>
+      <label class="editor-toggle"><input type="checkbox" id="showChanges" checked>显示修改</label>
+    </div>
+    <fieldset class="editor-tools" id="editorTools">
+      <div class="segments" role="group" aria-label="编辑工具">
+        <button data-edit-tool="draw" title="画笔 (B)">画笔添加</button>
+        <button data-edit-tool="erase" title="橡皮擦 (E)">橡皮擦</button>
+        <button data-edit-tool="rect" title="矩形擦除 (R)">框选擦除</button>
+        <button data-edit-tool="pan" title="平移 (H)，或按住空格拖动">平移</button>
+      </div>
+      <label class="editor-width">笔宽<input id="editWidth" type="range" min="0.1" max="4" step="0.05" value="0.35"><output for="editWidth" id="editWidthValue"></output></label>
+      <div class="editor-history">
+        <button id="undoEdit" class="tool" title="撤销 (Ctrl + Z)">撤销</button>
+        <button id="redoEdit" class="tool" title="重做 (Ctrl + Shift + Z)">重做</button>
+        <button id="resetEdits" class="tool" title="清空当前面的全部局部修改，可撤销">清空修改</button>
+      </div>
+      <div class="zoom-box">
+        <button id="editZoomOut" class="icon-btn" aria-label="编辑画布缩小"><i data-icon="minus"></i></button>
+        <output id="editZoom"></output>
+        <button id="editZoomIn" class="icon-btn" aria-label="编辑画布放大"><i data-icon="plus"></i></button>
+        <button id="editFit" class="tool">适应</button>
+      </div>
+    </fieldset>
+    <div class="editor-stage">
+      <canvas id="editCanvas" tabindex="0" aria-label="线稿编辑画布，滚轮缩放，按住空格拖动平移"></canvas>
+      <span id="editorBusy" role="status">正在加载图层…</span>
+    </div>
+    <div class="editor-footer">
+      <div class="editor-guide"><span class="legend-add">添加</span><span class="legend-erase">擦除</span><span>滚轮缩放，空格拖动。提交后更新成品。</span></div>
+      <span id="editorError" role="alert"></span>
+      <div class="editor-actions">
+        <button id="editorCancel" class="btn secondary">取消</button>
+        <button id="editorSave" class="btn gold" title="应用到当前面 (Ctrl + S)，本地存档请使用「保存项目」" aria-keyshortcuts="Control+s" disabled>提交修改</button>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>

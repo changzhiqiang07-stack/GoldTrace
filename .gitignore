@@ -1,0 +1,17 @@
+.cache/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.venv/
+venv/
+weights/
+*.onnx
+*.pth
+*.safetensors
+*.gtpcb
+.DS_Store
+Thumbs.db
+*.egg-info/
+build/
+dist/

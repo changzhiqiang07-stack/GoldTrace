@@ -1,0 +1,26 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "goldtrace",
+  "version": "0.4.6",
+  "description": "选中 GoldTrace 后，只发画稿即可制板。一张图正背同稿，两张图依次做独立正面和背面。返回本机可编辑的 PCB 工程链接。",
+  "author": {
+    "name": "GoldTrace Studio"
+  },
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "GoldTrace PCB 制板",
+        "shortDescription": "直接发图制板，一张正背同稿，两张先正后背",
+        "longDescription": "在普通对话里点「添加」，选中 GoldTrace PCB 制板，直接发送一张或两张画稿。Codex 逐面重绘彩色原画，检查轮廓和密集细节，已有黑白成品线稿可直接使用。可在本机工作室查看正背面、调整板型与工艺、导出工程。",
+        "developerName": "GoldTrace Studio",
+        "category": "Creativity",
+        "brandColor": "#C79540",
+        "defaultPrompt": [
+          "把这两张图按顺序做成同一块 PCB 的正面和背面，给我两面的编辑链接。",
+          "用这一张画稿制作正背同稿的双面 PCB 艺术板。",
+          "用 GoldTrace 精绘当前画稿，保留原图和已选板型。"
+        ]
+      }
+    }
+  }
+}
