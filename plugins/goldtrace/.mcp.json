@@ -7,7 +7,12 @@
         "-u",
         "goldtrace.py"
       ],
-      "cwd": "."
+      "cwd": ".",
+      "env": {
+        "PYTHONIOENCODING": "utf-8",
+        "PYTHONUTF8": "1",
+        "GOLDTRACE_PLUGIN_MODE": "codex"
+      }
     }
   }
 }

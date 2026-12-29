@@ -219,6 +219,41 @@ def extract_character_matte(
     return matte.copy()
 
 
+def refine_matte_with_lineart(matte: np.ndarray, lineart: Optional[np.ndarray]) -> np.ndarray:
+    """Snap soft matte transition bleed cleanly to outer ink strokes without eating bright interiors."""
+    if matte is None or matte.size == 0 or lineart is None or lineart.size == 0:
+        return matte
+    m = np.clip(matte.astype(np.float32, copy=False), 0.0, 1.0)
+    h, w = m.shape[:2]
+    gray = cv2.cvtColor(lineart, cv2.COLOR_RGB2GRAY) if lineart.ndim == 3 else lineart
+    if gray.shape[:2] != (h, w):
+        gray = cv2.resize(gray, (w, h), interpolation=cv2.INTER_AREA)
+    wall = (gray < 175).astype(np.uint8)
+    if not np.any(wall):
+        return m
+    # Close tiny gaps along the outer ink rim, then label pixels outside the transition band.
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+    barrier = cv2.morphologyEx(wall, cv2.MORPH_CLOSE, k, iterations=1)
+    band = (m > 0.15) & (m < 0.85)
+    if not np.any(band):
+        return m
+    # Inside the narrow edge band, pull soft background haze down across ink barriers
+    # while keeping solid cores untouched.
+    out = m.copy()
+    outer_seed = (m <= 0.12).astype(np.uint8)
+    dilated_outer = outer_seed.copy()
+    open_band = (band & (barrier == 0)).astype(np.uint8)
+    if np.any(open_band):
+        num, labels = cv2.connectedComponents(open_band, connectivity=4)
+        if num > 1:
+            touch_outer = np.unique(labels[cv2.dilate(dilated_outer, k) > 0])
+            touch_outer = touch_outer[touch_outer != 0]
+            if touch_outer.size:
+                bleed = np.isin(labels, touch_outer) & (m < 0.58)
+                out[bleed] = np.minimum(out[bleed], 0.08)
+    return out
+
+
 def matte_to_silhouette_mask(matte: np.ndarray) -> np.ndarray:
     """Convert soft [0, 1] matte into a clean uint8 (0/255) character silhouette mask.
 

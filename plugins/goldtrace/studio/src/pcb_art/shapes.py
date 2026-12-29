@@ -184,9 +184,11 @@ def extract_foreground_mask(
         ink_pad = cv2.dilate((ink_subj > 0).astype(np.uint8), k_pad) > 0
 
     try:
-        from .anime_matting import extract_character_matte, matte_to_silhouette_mask
+        from .anime_matting import extract_character_matte, matte_to_silhouette_mask, refine_matte_with_lineart
 
         matte = extract_character_matte(rgb, alpha=None)
+        if matte is not None and lineart_mask is not None:
+            matte = refine_matte_with_lineart(matte, lineart_mask)
         if matte is not None:
             if ink_pad is not None:
                 # Strip lineless background flames while recovering dark drawn skirt folds.
@@ -345,7 +347,42 @@ def _route(mask: np.ndarray, width: float, height: float, radius: float,
     trim = delta * np.minimum(0.15, 0.3 / np.maximum(np.linalg.norm(delta, axis=1), 1e-9))[:, None]
     smooth = np.stack((points + trim, following - trim), axis=1)
     outer = _largest(_largest(Polygon(smooth.reshape(-1, 2))).intersection(bounds))
-    return _screen_windows(Polygon(outer.exterior), opened, allow_cutouts)
+    result = _screen_windows(Polygon(outer.exterior), opened, allow_cutouts)
+    return _reinforce_thin_webs(result)
+
+
+def _reinforce_thin_webs(profile: Polygon, min_web_mm: float = 2.6) -> Polygon:
+    """Slightly thicken narrow structural necks/bridges while keeping cutouts valid."""
+    try:
+        if profile is None or profile.is_empty:
+            return profile
+        r = float(min_web_mm) / 2.0
+        if r <= 0:
+            return profile
+        core = profile.buffer(-r).buffer(r, join_style=1)
+        thin = profile.difference(core)
+        if thin.is_empty:
+            return profile
+        patch = thin.buffer(0.45, join_style=1).intersection(profile.buffer(0.55, join_style=1))
+        if patch.is_empty:
+            return profile
+        merged = unary_union([profile, patch]).buffer(0)
+        outer = _largest(merged)
+        if outer.is_empty or not outer.is_valid:
+            return profile
+        holes: List[Polygon] = []
+        for ring in profile.interiors:
+            hole = Polygon(ring).buffer(0)
+            if hole.is_empty or not hole.is_valid:
+                continue
+            if outer.contains(hole) and outer.boundary.distance(hole) >= 1.5:
+                holes.append(hole)
+        candidate = _largest(outer.difference(unary_union(holes))) if holes else outer
+        if isinstance(candidate, Polygon) and candidate.is_valid and not candidate.is_empty:
+            return candidate
+        return profile
+    except Exception:
+        return profile
 
 
 def _screen_windows(outer: Polygon, profile: Polygon, allow_cutouts: bool) -> Polygon:

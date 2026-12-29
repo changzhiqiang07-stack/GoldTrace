@@ -1,7 +1,7 @@
 {
   "name": "goldtrace",
-  "version": "0.4.7",
-  "description": "选中 GoldTrace 后，只发画稿即可制板。一张图正背同稿，两张图依次做独立正面和背面。返回本机可编辑的 PCB 工程链接。",
+  "version": "0.4.8",
+  "description": "选中 GoldTrace 后发画稿即制板（Studio 4.13.1）：支持 13 种异形板与人脸焦点保护、cel_duo 赛璐璐锁影、文字/图案旋转、纯 FILL 0-DRC 立创 .epro，并可展开多平台 API/本地提线兜底。",
   "author": {
     "name": "GoldTrace Studio"
   },
@@ -9,8 +9,8 @@
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "GoldTrace PCB 制板",
-    "shortDescription": "直接发图制板，一张正背同稿，两张先正后背",
-    "longDescription": "在普通对话里点「添加」，选中 GoldTrace PCB 制板，直接发送一张或两张画稿。Codex 逐面重绘彩色原画，检查轮廓和密集细节，已有黑白成品线稿可直接使用。可在本机工作室查看正背面、调整板型与工艺、导出工程。",
+    "shortDescription": "发图即制板 · Studio 4.13.1（异形/锁影/0-DRC导出）",
+    "longDescription": "在普通对话里点「添加」，选中 GoldTrace PCB 制板，直接发送一张或两张画稿。Codex 逐面精绘彩色原画，支持 13 种异形板型、人脸焦点保护、细颈加固、cel_duo 线稿锁影赛璐璐阶梯影、文字/图案旋转 artRotate、铜浮雕与局部烫金/字符掩膜。工作室内置可折叠的多平台 API/网页直连/本地提线面板，导出纯 FILL 无缝 0-DRC 嘉立创 .epro 与 Gerber。",
     "developerName": "GoldTrace Studio",
     "category": "Creativity",
     "brandColor": "#C79540",

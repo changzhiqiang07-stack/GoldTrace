@@ -487,7 +487,10 @@ let proofOverlay = '';
 let pinMode = false, pinDrag = null;
 const hasProof = () => stageMode !== '3d' && Boolean(session?.['has_' + stageMode + '_proof']);
 const showingProof = () => view === 'gold_vectors' && hasProof();
-const supportsRegistration = () => ['4.9.0','4.10.0','4.11.0','4.12.0','4.12.1','4.12.2','4.12.3'].includes(studioVersion);
+const supportsRegistration = () => {
+  const parts = (studioVersion || '').split('.').map(Number);
+  return parts.length === 3 && (parts[0] > 4 || (parts[0] === 4 && parts[1] >= 9));
+};
 const hasColorProof = () => supportsRegistration() && hasProof() && proofMaterial() === 'color';
 const proofSelected = () => showingProof() && !(hasColorProof() && proofOverlay);
 // At inspection zoom, use the original curves instead of magnifying the preview pixels.
@@ -568,7 +571,9 @@ function toast(message,error=false,duration=null) {
   setTimeout(() => el.remove(),duration ?? (error ? 6500 : 3500));
 }
 function notifyError(action,err) {
-  if (err.name !== 'AbortError') toast(action + '失败。' + (err instanceof TypeError ? '请检查本地服务是否正在运行。' : err.message),true);
+  if (err.name === 'AbortError') return;
+  const isNetwork = err instanceof TypeError && /fetch|network|load failed/i.test(err.message || '');
+  toast(action + '失败。' + (isNetwork ? '请检查本地服务是否正在运行。' : err.message),true);
 }
 function cancelRead(slot) {
   reads.get(slot)?.abort();
@@ -1071,7 +1076,8 @@ function syncCodexAction() {
   if (!session) return;
   const side = codexSourceSide();
   const bottom = side === 'bottom';
-  $('codexFace').textContent = bottom ? '背面原图' : '正面原图';
+  const faceEl = $('codexFace');
+  if (faceEl) faceEl.textContent = bottom ? '背面原图' : '正面原图';
   const hints = [];
   if (stageMode === '3d' && usingBackImage()) hints.push('需要背面时，请先切到 2D 背面。');
   if (printOnly(bottom ? backCraft() : cfg.craft_mode)) {
@@ -1079,7 +1085,9 @@ function syncCodexAction() {
       ? '已暂存 Codex 精绘线稿，切换到阻焊字符可查看。'
       : '纯彩印会暂存线稿，切换到阻焊字符可查看。');
   }
-  hints.push('只复制文字和本机链接，请粘贴到 Codex 继续。');
+  hints.push(document.documentElement.dataset.pluginMode === 'antigravity'
+    ? '只复制文字和本机链接，请粘贴到 Antigravity 继续。'
+    : '只复制文字和本机链接，请粘贴到 Codex 继续。');
   $('codexHint').textContent = hints.join('');
 }
 async function copyCodexRequest(both=false) {
@@ -1094,17 +1102,18 @@ async function copyCodexRequest(both=false) {
   const link = view => location.origin + '/?' + new URLSearchParams({session:session_id,view,revision});
   const check = supportsRegistration()
     ? '用 goldtrace_proof 按 proof_layers 检查校样，彩印沉金分别查看单独金线和叠色。' : '';
+  const hostName = document.documentElement.dataset.pluginMode === 'antigravity' ? 'Antigravity' : 'Codex';
   const text = both
-    ? '请用 GoldTrace 和 Codex 内置图像生成，把两张独立原图分别精绘成 PCB 黑白线稿，保留构图、外貌和姿态。' +
+    ? '请用 GoldTrace 和 ' + hostName + ' 内置图像生成，把两张独立原图分别精绘成 PCB 黑白线稿，保留构图、外貌和姿态。' +
       '按正面、背面顺序分别用 goldtrace_source 读取原图并精绘。保留原工程和工艺，先将正面线稿用 goldtrace_apply 导入副本，' +
       '再用这一步返回的新 back 链接导入背面线稿。' + check + '检查最终副本的两面，返回同一工程的正反面编辑链接。\n' +
       '正面原图 ' + link('top') + '\n背面原图 ' + link('bottom')
-    : '请用 GoldTrace 插件和 Codex 内置图像生成，将当前画稿的' + face +
+    : '请用 GoldTrace 插件和 ' + hostName + ' 内置图像生成，将当前画稿的' + face +
       '原图精绘成适合 PCB 的黑白线稿，保留原构图、人物外貌和姿态。请保留原稿，将线稿导入新会话并返回新会话链接。' + check + '\n' +
       link(side);
   try {
     await navigator.clipboard.writeText(text);
-    toast(both ? '已复制正反两面请求，粘贴到 Codex 继续' : '已复制，粘贴到 Codex 继续');
+    toast(both ? '已复制正反两面请求，粘贴到 ' + hostName + ' 继续' : '已复制，粘贴到 ' + hostName + ' 继续');
   } catch {
     const field = $('codexRequestText');
     field.value = text;
@@ -2220,7 +2229,7 @@ async function editCurrentLineart() {
   const current = session;
   if (side === '3d' || !current?.['has_' + side + '_gold_mask']) return;
   try {
-    const {openEditor} = await import('./editor.js?v=4.12.6');
+    const {openEditor} = await import('./editor.js?v=4.13.2');
     if (current !== session || side !== stageMode || $('lineEditor').open || $('editLineart').disabled) return;
     await openEditor({
       url:sessionUrl(), side, revision:current.revision, board:current.board, angle, request,
@@ -2251,7 +2260,7 @@ async function editArtwork() {
     if (!current['has_' + side + '_gold_mask']) return toast('请先点击「一键生成双面板」提取线稿，再进行区域改色。');
   }
   try {
-    const {openArtwork} = await import('./artwork.js?v=4.12.6');
+    const {openArtwork} = await import('./artwork.js?v=4.13.2');
     if (modalOpen() || session !== current || side !== stageMode || $('editArtwork').disabled) return;
     const mask = back ? cfg.back_mask_color : cfg.mask_color;
     const silk = back ? cfg.back_silk_color : cfg.silk_color;
@@ -2327,7 +2336,7 @@ function bindActions() {
   $('drawShape').onclick = async () => {
     const current = session;
     try {
-      const {drawShape} = await import('./shape-draw.js?v=4.12.6');
+      const {drawShape} = await import('./shape-draw.js?v=4.13.2');
       if (!current || current !== session || modalOpen() || $('drawShape').disabled) return;
       await drawShape({session,request,url:sessionUrl(),
         onSave:file => mutateSession('正在生成手绘板型',url => request(url+'/upload-shape-mask',filePost(file)),
@@ -2656,7 +2665,59 @@ function renderProviderFields() {
   }
 }
 
+function applyPluginModeUI(pluginMode) {
+  const mode = (pluginMode || '').trim().toLowerCase();
+  const isPlugin = mode === 'antigravity' || mode === 'codex';
+  const isAntigravity = mode === 'antigravity';
+  document.documentElement.dataset.pluginMode = mode;
+
+  const details = $('standaloneDetails');
+  const title = $('standaloneTitle');
+  const codexOpt = $('codexOptional');
+  if (details) details.open = !isPlugin;
+  if (title) title.textContent = isPlugin ? '✨ 可选：外置 API / 本地提线' : '✨ 独立高精提线';
+  if (codexOpt) codexOpt.open = isPlugin;
+
+  // Never hide standalone/local capabilities in plugin mode: users get 100% parity on demand.
+  for (const id of ['standaloneBox', 'builtinExtractBtn']) {
+    const el = $(id);
+    if (el) el.hidden = false;
+  }
+
+  if (isAntigravity) {
+    const replaceCodex = (el) => {
+      if (!el) return;
+      for (const node of el.childNodes) {
+        if (node.nodeType === Node.TEXT_NODE && node.nodeValue.includes('Codex')) {
+          node.nodeValue = node.nodeValue.replace(/Codex/g, 'Antigravity');
+        }
+      }
+    };
+    const codexSum = document.querySelector('#codexOptional > summary');
+    replaceCodex(codexSum);
+    const pick = $('pickCodexSource');
+    if (pick) {
+      pick.title = '跳过本地提线，选图后只复制请求和本机链接。请粘贴到 Antigravity 继续。';
+      replaceCodex(pick);
+    }
+    const hint = $('codexHint');
+    if (hint && hint.textContent.includes('Codex')) {
+      hint.textContent = hint.textContent.replace(/Codex/g, 'Antigravity');
+    }
+    replaceCodex($('copyCodexRequest'));
+    const dlgP = document.querySelector('#codexCopyDialog p');
+    if (dlgP && dlgP.textContent.includes('Codex')) {
+      dlgP.textContent = dlgP.textContent.replace(/Codex/g, 'Antigravity');
+    }
+    const reqTxt = $('codexRequestText');
+    if (reqTxt) reqTxt.setAttribute('aria-label', 'Antigravity 精绘请求和本机链接');
+  }
+}
+
 function applyEngineUI(data) {
+  if (data && typeof data.plugin_mode === 'string') {
+    applyPluginModeUI(data.plugin_mode);
+  }
   if (data && Array.isArray(data.providers)) {
     providerStatus = data;
     if (data.bridge_prompt) bridgePrompt = data.bridge_prompt;

@@ -109,10 +109,14 @@ from .pipeline import (
 ROOT_DIR = Path(__file__).resolve().parents[2]
 WEB_DIR = ROOT_DIR / "web"
 
-app = FastAPI(title="GoldTrace Studio — PCB Art Generator", version="4.12.3")
+app = FastAPI(title="GoldTrace Studio — PCB Art Generator", version="4.13.1")
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "[::1]", "testserver"])
 app.include_router(bridge.router)
 app.include_router(reuse_router)
+
+
+def _plugin_mode() -> str:
+    return os.environ.get("GOLDTRACE_PLUGIN_MODE", "").strip().lower()
 
 
 @app.get("/api/health")
@@ -157,6 +161,8 @@ class SessionState:
     custom_shape_name: Optional[str] = None
     top_silk_fill_mask_raw: Optional[np.ndarray] = None
     bottom_silk_fill_mask_raw: Optional[np.ndarray] = None
+    top_spot_gold_mask_raw: Optional[np.ndarray] = None
+    bottom_spot_gold_mask_raw: Optional[np.ndarray] = None
     codex_source: bool = False
 
     def __post_init__(self) -> None:
@@ -334,6 +340,7 @@ def _preview_geometry_key(state: SessionState, cfg: ProcessConfig) -> tuple:
         _arr_sig(state.custom_shape_mask),
         _arr_sig(state.top_gold_mask_raw), _arr_sig(state.bottom_gold_mask_raw),
         _arr_sig(state.top_silk_fill_mask_raw), _arr_sig(state.bottom_silk_fill_mask_raw),
+        _arr_sig(state.top_spot_gold_mask_raw), _arr_sig(state.bottom_spot_gold_mask_raw),
         state.top_local_lineart, state.bottom_local_lineart,
         _arr_sig(state.top_edits), _arr_sig(state.bottom_edits),
         _arr_sig(state.top_color_art), _arr_sig(state.bottom_color_art),
@@ -575,6 +582,8 @@ def _run_session(state: SessionState, cfg: ProcessConfig, mode: Literal["preview
         custom_shape_mask=state.custom_shape_mask,
         top_silk_fill_mask=state.top_silk_fill_mask_raw,
         bottom_silk_fill_mask=state.bottom_silk_fill_mask_raw,
+        top_spot_gold_mask=state.top_spot_gold_mask_raw,
+        bottom_spot_gold_mask=state.bottom_spot_gold_mask_raw,
         top_local_lineart=state.top_local_lineart,
         bottom_local_lineart=state.bottom_local_lineart,
         top_edits=state.top_edits,
@@ -808,7 +817,7 @@ class StandaloneTokenRequest(BaseModel):
 
 @app.get("/api/standalone/status")
 def get_standalone_status() -> JSONResponse:
-    return JSONResponse(standalone_status())
+    return JSONResponse({**standalone_status(), "plugin_mode": _plugin_mode()})
 
 
 @app.post("/api/standalone/token", dependencies=[Depends(bridge.require_studio_origin)])
@@ -850,6 +859,7 @@ def get_presets() -> JSONResponse:
         "back_modes": [b.value for b in BackSideMode],
         "hole_presets": [h.value for h in HolePreset],
         "halftone_modes": [h.value for h in HalftoneMode],
+        "plugin_mode": _plugin_mode(),
         "default_config": ProcessConfig().model_dump(),
     })
 
@@ -1374,7 +1384,7 @@ def _side_name(side: Optional[str]) -> str:
 
 @app.get("/api/standalone-lineart/status")
 def get_standalone_lineart_status() -> JSONResponse:
-    return JSONResponse(provider_status())
+    return JSONResponse({**provider_status(), "plugin_mode": _plugin_mode()})
 
 
 @app.post("/api/standalone-lineart/config", dependencies=[Depends(bridge.require_studio_origin)])
@@ -1904,14 +1914,17 @@ def check_ink(
     })
 
 
-def _codex_line_mask(file: UploadFile | bytes, source: np.ndarray) -> np.ndarray:
+def _codex_line_mask(file: UploadFile | bytes, source: np.ndarray, *, strip_watermark: bool = False) -> np.ndarray:
     """Keep black ink and antialiased edges, rejecting blank pages and color artwork."""
     rgb, _ = _read_codex_image(file)
     longest = max(rgb.shape[:2])
     step = max(1, longest // 1024)
     if np.mean(np.ptp(rgb[::step, ::step], axis=2) > 16) > .005:
-        raise HTTPException(422, "请上传 Codex 生成的白底黑色线稿，不能使用彩色原图。")
+        raise HTTPException(422, "请上传 Antigravity/Codex 生成的白底黑色线稿，不能使用彩色原图。")
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    if strip_watermark:
+        from .source_guard import strip_corner_watermark
+        gray = strip_corner_watermark(gray)
     dark = np.count_nonzero(gray < 128)
     paper = np.count_nonzero(gray >= 232)
     if dark < max(8, gray.size * .0001) or paper < gray.size * .55 or dark + paper < gray.size * .82:
@@ -1942,7 +1955,7 @@ def _codex_drawing(
     except (ValueError, RecursionError) as exc:
         raise HTTPException(422, "校正区域须为最多 12 个带 kind 和 rect 的归一化矩形。") from exc
     redraw = _original_ink(source) is None
-    mask = _codex_line_mask(file, source)
+    mask = _codex_line_mask(file, source, strip_watermark=redraw)
     config = _codex_config(base, mode)
     if side == "bottom":
         config.back_mode = BackSideMode.CUSTOM_IMAGE
@@ -1974,20 +1987,53 @@ def _codex_response(state: SessionState, side: Literal["top", "bottom"]) -> JSON
 async def _require_codex_pair(request: Request) -> None:
     """Scalar file parameters expose only the last duplicate; inspect the complete form."""
     parts = (await request.form()).multi_items()
-    fields = {name for name, value in parts if isinstance(value, StarletteUploadFile)}
+    file_parts = [name for name, value in parts if isinstance(value, StarletteUploadFile)]
+    fields = set(file_parts)
+    if len(fields) != len(file_parts):
+        raise HTTPException(422, "上传的文件字段不可重复。")
+    allowed_optional = {"front_spot_gold", "back_spot_gold", "front_silk_mask", "back_silk_mask", "shape_mask"}
+    required = fields - allowed_optional
     front = {"front", "front_ink"}
-    if len(fields) != len(parts) or fields not in (front, front | {"back", "back_ink"}):
+    if required not in (front, front | {"back", "back_ink"}):
         raise HTTPException(422, "请为每面各上传一张原图和一张线稿，不可重复或缺失。")
+    allowed_query = {
+        "mode", "front_zones", "back_zones",
+        "board_shape", "mask_color", "silk_color",
+        "shading_mode", "shading_strength", "lanyard_ear",
+        "enable_copper_emboss", "front_focus_rect", "back_focus_rect",
+    }
     keys = [name for name, _ in request.query_params.multi_items()]
-    if len(keys) != len(set(keys)) or not set(keys) <= {"mode", "front_zones", "back_zones"}:
-        raise HTTPException(422, "请核对制板工艺和正背面的校正区域参数。")
+    if len(keys) != len(set(keys)) or not set(keys) <= allowed_query:
+        raise HTTPException(422, "请核对制板工艺、板型和正背面的参数。")
+
+
+def _parse_focus_rect_param(raw: Optional[str]) -> Optional[tuple[float, float, float, float]]:
+    if not raw:
+        return None
+    try:
+        vals = json.loads(raw)
+        if not isinstance(vals, list) or len(vals) != 4:
+            raise ValueError
+        x0, y0, x1, y1 = (float(v) for v in vals)
+        if not (0.0 <= x0 < x1 <= 1.0 and 0.0 <= y0 < y1 <= 1.0):
+            raise ValueError
+        return (x0, y0, x1, y1)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, "focus_rect 须为 [x0, y0, x1, y1] 归一化矩形。") from exc
 
 
 @app.post("/api/codex-create", dependencies=[Depends(bridge.require_studio_origin), Depends(_require_codex_pair)])
 def create_codex_board(
     front: UploadFile = File(...), front_ink: UploadFile = File(...),
     back: Optional[UploadFile] = File(None), back_ink: Optional[UploadFile] = File(None),
+    front_spot_gold: Optional[UploadFile] = File(None), back_spot_gold: Optional[UploadFile] = File(None),
+    front_silk_mask: Optional[UploadFile] = File(None), back_silk_mask: Optional[UploadFile] = File(None),
+    shape_mask: Optional[UploadFile] = File(None),
     mode: CodexMode = "osp", front_zones: Optional[str] = None, back_zones: Optional[str] = None,
+    board_shape: Optional[str] = None, mask_color: Optional[str] = None, silk_color: Optional[str] = None,
+    shading_mode: Optional[str] = None, shading_strength: Optional[int] = None,
+    lanyard_ear: Optional[bool] = None, enable_copper_emboss: Optional[bool] = None,
+    front_focus_rect: Optional[str] = None, back_focus_rect: Optional[str] = None,
 ) -> JSONResponse:
     """Create a board with one full preview, publishing only the finished session."""
     if back is None and back_zones is not None:
@@ -2004,12 +2050,62 @@ def create_codex_board(
         rear, _ = _read_codex_image(back_bytes)
         back_ink_bytes = _codex_bytes(back_ink)
         config, bottom = _codex_drawing(config, rear, back_ink_bytes, "bottom", "keep", back_zones)
+    overrides: dict[str, Any] = {}
+    if board_shape is not None:
+        try:
+            overrides["board_shape"] = BoardShapeMode(board_shape)
+        except ValueError as exc:
+            raise HTTPException(422, f"不支持的板型: {board_shape}") from exc
+    if mask_color is not None:
+        try:
+            overrides["mask_color"] = MaskColor(mask_color)
+        except ValueError as exc:
+            raise HTTPException(422, f"不支持的阻焊颜色: {mask_color}") from exc
+    if silk_color is not None:
+        try:
+            overrides["silk_color"] = SilkColor(silk_color)
+        except ValueError as exc:
+            raise HTTPException(422, f"不支持的字符颜色: {silk_color}") from exc
+    if shading_mode is not None:
+        if shading_mode not in ("none", "cel_duo", "four_tone", "halftone", "hatching"):
+            raise HTTPException(422, f"不支持的阴影模式: {shading_mode}")
+        overrides["mono_shading_mode"] = shading_mode
+    if shading_strength is not None:
+        if not 0 <= int(shading_strength) <= 100:
+            raise HTTPException(422, "阴影强度须在 0 至 100 之间。")
+        overrides["mono_shading_strength"] = int(shading_strength)
+    if lanyard_ear is not None:
+        overrides["shape_lanyard_ear"] = bool(lanyard_ear)
+    if enable_copper_emboss is not None:
+        overrides["color_copper_emboss"] = bool(enable_copper_emboss)
+    f_focus = _parse_focus_rect_param(front_focus_rect)
+    if f_focus is not None:
+        overrides["top_focus_rect"] = f_focus
+    b_focus = _parse_focus_rect_param(back_focus_rect)
+    if b_focus is not None:
+        overrides["bottom_focus_rect"] = b_focus
+    if overrides:
+        config = config.model_copy(update=overrides)
+    def _opt_gray(upload: Optional[UploadFile]) -> Optional[np.ndarray]:
+        if upload is None:
+            return None
+        img, _ = _read_codex_image(_codex_bytes(upload))
+        return cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
+    custom_shape = None
+    if shape_mask is not None:
+        custom_shape = decode_shape_mask(_codex_bytes(shape_mask))
     state = SessionState(
         session_id=uuid.uuid4().hex[:16], filename=front.filename or "artwork.png",
         rgb=rgb, source_alpha=alpha, config=config, output=None,
         top_gold_mask_raw=top, top_gold_mask_name=_CODEX_LINE_NAME,
         back_rgb=rear, back_filename=(back.filename or "back_artwork.png") if back else None,
         bottom_gold_mask_raw=bottom, bottom_gold_mask_name=_CODEX_LINE_NAME if back else None,
+        top_spot_gold_mask_raw=_opt_gray(front_spot_gold),
+        bottom_spot_gold_mask_raw=_opt_gray(back_spot_gold),
+        top_silk_fill_mask_raw=_opt_gray(front_silk_mask),
+        bottom_silk_fill_mask_raw=_opt_gray(back_silk_mask),
+        custom_shape_mask=custom_shape,
+        custom_shape_name=_safe_filename(shape_mask.filename, "shape_mask.png") if shape_mask is not None else None,
     )
     _prepare_preview(state, prepare_lines=False)
     response = _codex_response(state, "bottom" if back else "top")

@@ -1,1 +1,3 @@
-3a9b22da5ede1aba6acb9cb6a09d9914ca1b6d67bbdbb10efaa4f0f99585e950  GoldTrace-0.4.7.zip
+fa824e9d51f094829e3d3476df551cba0e6a0f14eefdd7f5a3b1ab9a1cd11441  GoldTrace-Standalone-0.4.8.zip
+cea826b6a629d5050a4bcc8bfa02d061ea3ee3f6af29a88dbd6e88ab23d2bfb6  GoldTrace-Codex-0.4.8.zip
+2a1890f3ecec6e6266bec99c42cf6088d8388b76fb70fcada33907c38c386830  GoldTrace-Antigravity-0.4.8.zip

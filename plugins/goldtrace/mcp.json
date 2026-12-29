@@ -9,7 +9,12 @@
         "-u",
         "${PLUGIN_ROOT}/goldtrace.py"
       ],
-      "cwd": "${PLUGIN_ROOT}"
+      "cwd": "${PLUGIN_ROOT}",
+      "env": {
+        "PYTHONIOENCODING": "utf-8",
+        "PYTHONUTF8": "1",
+        "GOLDTRACE_PLUGIN_MODE": "codex"
+      }
     }
   }
 }

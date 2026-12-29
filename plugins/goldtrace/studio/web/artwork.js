@@ -1,4 +1,4 @@
-import {readArtwork,writeArtwork} from './artwork-png.js?v=4.12.6';
+import {readArtwork,writeArtwork} from './artwork-png.js?v=4.13.2';
 
 const $ = id => document.getElementById(id);
 const clamp = (n,min,max) => Math.min(max,Math.max(min,n));

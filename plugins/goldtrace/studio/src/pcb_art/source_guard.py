@@ -37,6 +37,55 @@ class Candidate:
         return self.tips.mean(axis=0)
 
 
+def strip_corner_watermark(image: np.ndarray) -> np.ndarray:
+    """Erase isolated small bottom-right watermark marks (e.g. Gemini star) on light lineart.
+
+    Only removes dark connected components wholly contained inside the bottom-right
+    8.5% x 8.5% corner box that do NOT touch its top or left inner boundary.
+    """
+    if image is None or image.size == 0:
+        return image
+    arr = np.asarray(image)
+    h, w = arr.shape[:2]
+    if min(h, w) < 128:
+        return image
+    gray = cv2.cvtColor(arr, cv2.COLOR_RGB2GRAY) if arr.ndim == 3 else arr
+    # Only touch dark-on-light lineart sheets.
+    if float(np.median(gray[::4, ::4])) < 180.0:
+        return image
+    cw = max(16, int(round(w * 0.085)))
+    ch = max(16, int(round(h * 0.085)))
+    x0, y0 = w - cw, h - ch
+    patch = gray[y0:h, x0:w]
+    ink = (patch < 215).astype(np.uint8)
+    if not np.any(ink):
+        return image
+    num, labels, stats, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
+    if num <= 1:
+        return image
+    max_area = int(round(h * w * 0.0035))
+    remove = np.zeros(num, dtype=bool)
+    for cid in range(1, num):
+        area = int(stats[cid, cv2.CC_STAT_AREA])
+        if area < 12 or area > max_area:
+            continue
+        x = int(stats[cid, cv2.CC_STAT_LEFT])
+        y = int(stats[cid, cv2.CC_STAT_TOP])
+        # Must be disconnected from the inner top/left edges of the corner box.
+        if x == 0 or y == 0:
+            continue
+        remove[cid] = True
+    if not np.any(remove):
+        return image
+    out = arr.copy()
+    erase_mask = remove[labels]
+    if out.ndim == 3:
+        out[y0:h, x0:w][erase_mask] = 255
+    else:
+        out[y0:h, x0:w][erase_mask] = 255
+    return out
+
+
 def _zones(zones: list[dict], kind: str, shape: tuple[int, int]) -> list[np.ndarray]:
     return [np.array(zone["rect"]) * np.tile(shape[::-1], 2) for zone in zones if zone["kind"] == kind]
 

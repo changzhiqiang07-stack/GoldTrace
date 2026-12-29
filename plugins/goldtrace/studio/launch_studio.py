@@ -40,7 +40,7 @@ def _studio_port() -> int:
 
 PORT = _studio_port()
 URL = f"http://127.0.0.1:{PORT}"
-STUDIO_VERSION = "4.12.3"
+STUDIO_VERSION = "4.13.1"
 
 
 def _health(url: str = URL, timeout: float | None = None) -> tuple[bool, bool, dict | None]:
@@ -71,6 +71,7 @@ def _ensure_server(no_browser: bool) -> str:
             )
             raise SystemExit(f"端口 {PORT} 已被版本 v{other} 的 GoldTrace 占用，请关闭旧版后重试。")
         return URL
+    os.environ.setdefault("GOLDTRACE_PLUGIN_MODE", "standalone")
     gt_runtime = _load_runtime()
     return gt_runtime.start_studio()
 

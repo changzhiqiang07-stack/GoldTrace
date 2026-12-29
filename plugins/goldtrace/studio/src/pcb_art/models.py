@@ -158,6 +158,8 @@ class ProcessConfig(BaseModel):
     bottom_ink_guard: InkGuardMode = "off"
     top_ink_zones: InkZones = Field(default_factory=list)
     bottom_ink_zones: InkZones = Field(default_factory=list)
+    top_focus_rect: Optional[Tuple[float, float, float, float]] = None
+    bottom_focus_rect: Optional[Tuple[float, float, float, float]] = None
     # Keep legacy projects and ready-to-print masks exact. When a new Codex
     # illustration is imported over color art it opts that face into registration.
     top_color_line_mode: Literal["master", "registered"] = "master"
@@ -266,7 +268,7 @@ class ProcessConfig(BaseModel):
     edge_smooth: int = Field(default=0, ge=0, le=12)
 
     # Non-UV pure solder-mask shading controls
-    mono_shading_mode: Literal["none", "four_tone", "halftone", "hatching"] = "none"
+    mono_shading_mode: Literal["none", "cel_duo", "four_tone", "halftone", "hatching"] = "none"
     mono_shading_strength: int = Field(default=55, ge=0, le=100)
     mono_protect_skin: bool = True
 

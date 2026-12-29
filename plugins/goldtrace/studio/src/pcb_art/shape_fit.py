@@ -65,14 +65,57 @@ def should_fit_shape(config: ProcessConfig, *, bottom: bool = False,
     )
 
 
-def _importance(rgb: np.ndarray, alpha: np.ndarray | None) -> np.ndarray:
+def _resolve_focus_rect(config: ProcessConfig, bottom: bool) -> tuple[float, float, float, float] | None:
+    """Return explicit focus rect or compact bounding box of keep zones."""
+    side = "bottom" if bottom else "top"
+    raw = getattr(config, f"{side}_focus_rect", None)
+    if raw is not None and len(raw) == 4:
+        x0, y0, x1, y1 = (float(v) for v in raw)
+        if 0.0 <= x0 < x1 <= 1.0 and 0.0 <= y0 < y1 <= 1.0:
+            return (x0, y0, x1, y1)
+    zones = getattr(config, f"{side}_ink_zones", None) or []
+    keep_rects = []
+    for z in zones:
+        kind = z.get("kind") if isinstance(z, dict) else getattr(z, "kind", None)
+        rect = z.get("rect") if isinstance(z, dict) else getattr(z, "rect", None)
+        if kind == "keep" and rect and len(rect) == 4:
+            x0, y0, x1, y1 = (float(v) for v in rect)
+            if 0.0 <= x0 < x1 <= 1.0 and 0.0 <= y0 < y1 <= 1.0:
+                keep_rects.append((x0, y0, x1, y1))
+    if not keep_rects:
+        return None
+    bx0 = min(r[0] for r in keep_rects)
+    by0 = min(r[1] for r in keep_rects)
+    bx1 = max(r[2] for r in keep_rects)
+    by1 = max(r[3] for r in keep_rects)
+    if (bx1 - bx0) * (by1 - by0) <= 0.45:
+        return (bx0, by0, bx1, by1)
+    return None
+
+
+def _importance(
+    rgb: np.ndarray,
+    alpha: np.ndarray | None,
+    focus_rect: tuple[float, float, float, float] | None = None,
+) -> np.ndarray:
     """Prefer a supplied cutout. Otherwise weight contrast to the border and local detail."""
     h, w = rgb.shape[:2]
     size = max(2, round(160 * w / max(w, h))), max(2, round(160 * h / max(w, h)))
     if alpha is not None:
         opacity = cv2.resize(alpha, size, interpolation=cv2.INTER_AREA).astype(np.float32) / 255
         if .002 < opacity.mean() < .965:
-            return opacity
+            out = opacity
+            if focus_rect is not None:
+                fx0, fy0, fx1, fy1 = focus_rect
+                sh, sw = out.shape
+                ix0, ix1 = max(0, int(np.floor(fx0 * sw))), min(sw, int(np.ceil(fx1 * sw)))
+                iy0, iy1 = max(0, int(np.floor(fy0 * sh))), min(sh, int(np.ceil(fy1 * sh)))
+                if ix1 > ix0 and iy1 > iy0:
+                    boost = np.zeros_like(out)
+                    boost[iy0:iy1, ix0:ix1] = 1.0
+                    boost = cv2.GaussianBlur(boost, (0, 0), max(1.0, 0.04 * min(sw, sh)))
+                    out = out * (1.0 + 2.5 * boost) + 0.45 * boost
+            return out
 
     small = cv2.resize(rgb, size, interpolation=cv2.INTER_AREA)
     lab = cv2.cvtColor(small, cv2.COLOR_RGB2LAB).astype(np.float32)
@@ -87,10 +130,22 @@ def _importance(rgb: np.ndarray, alpha: np.ndarray | None) -> np.ndarray:
     anchor = .32 if busy else .46
     distance = ((x + .5) / size[0] - .5)**2 + ((y + .5) / size[1] - anchor)**2
     if salience.mean() < .005:
-        return np.exp(-12 * distance)
-    if busy:
-        return salience * (.03 + np.exp(-14 * distance))
-    return salience * (.5 + np.exp(-7 * distance))
+        out = np.exp(-12 * distance)
+    elif busy:
+        out = salience * (.03 + np.exp(-14 * distance))
+    else:
+        out = salience * (.5 + np.exp(-7 * distance))
+    if focus_rect is not None:
+        fx0, fy0, fx1, fy1 = focus_rect
+        sh, sw = out.shape
+        ix0, ix1 = max(0, int(np.floor(fx0 * sw))), min(sw, int(np.ceil(fx1 * sw)))
+        iy0, iy1 = max(0, int(np.floor(fy0 * sh))), min(sh, int(np.ceil(fy1 * sh)))
+        if ix1 > ix0 and iy1 > iy0:
+            boost = np.zeros_like(out)
+            boost[iy0:iy1, ix0:ix1] = 1.0
+            boost = cv2.GaussianBlur(boost, (0, 0), max(1.0, 0.04 * min(sw, sh)))
+            out = out * (1.0 + 2.5 * boost) + 0.45 * boost
+    return out
 
 
 @dataclass(frozen=True)
@@ -116,8 +171,9 @@ def _containment_key(board: BoardGeometry, config: ProcessConfig, source_shape: 
                 board.holes, getattr(board, "back_view", False), bottom, source_shape)
     digest = blake2b(repr(geometry).encode(), digest_size=24)
     # Pin moves, line styling and colours do not affect the usable rectangle.
+    focus = _resolve_focus_rect(config, bottom)
     rules = (config.board_shape, config.shape_auto_rotate, config.shape_margin_mm,
-             config.edge_clearance_mm, _native_copper(config, bottom), _framed(config, bottom))
+             config.edge_clearance_mm, _native_copper(config, bottom), _framed(config, bottom), focus)
     digest.update(repr(rules).encode())
     if _framed(config, bottom):
         frame = (config.frame_style, config.min_copper_spacing_mm, config.min_copper_width_mm,
@@ -207,7 +263,29 @@ def project_line_edits(edits: np.ndarray, origin: EditFrame, current: EditFrame,
     return projected
 
 
-def _protected_subject(rgb: np.ndarray, alpha: np.ndarray | None) -> np.ndarray | None:
+def _focus_core_mask(h: int, w: int, focus_rect: tuple[float, float, float, float]) -> np.ndarray:
+    fx0, fy0, fx1, fy1 = focus_rect
+    rw, rh = fx1 - fx0, fy1 - fy0
+    ix0 = max(0, int(np.floor((fx0 + 0.12 * rw) * w)))
+    ix1 = min(w, int(np.ceil((fx1 - 0.12 * rw) * w)))
+    iy0 = max(0, int(np.floor((fy0 + 0.12 * rh) * h)))
+    iy1 = min(h, int(np.ceil((fy1 - 0.12 * rh) * h)))
+    if ix1 - ix0 < 2:
+        cx = int(round(0.5 * (fx0 + fx1) * w))
+        ix0, ix1 = max(0, cx - 1), min(w, cx + 1)
+    if iy1 - iy0 < 2:
+        cy = int(round(0.5 * (fy0 + fy1) * h))
+        iy0, iy1 = max(0, cy - 1), min(h, cy + 1)
+    mask = np.zeros((h, w), dtype=np.uint8)
+    mask[iy0:iy1, ix0:ix1] = 1
+    return mask
+
+
+def _protected_subject(
+    rgb: np.ndarray,
+    alpha: np.ndarray | None,
+    focus_rect: tuple[float, float, float, float] | None = None,
+) -> np.ndarray | None:
     """Return pixels that must fit, or request whole-image placement if unsure."""
     h, w = rgb.shape[:2]
     if max(h, w) > 1024:
@@ -216,37 +294,66 @@ def _protected_subject(rgb: np.ndarray, alpha: np.ndarray | None) -> np.ndarray 
         rgb = cv2.resize(rgb, (w, h), interpolation=cv2.INTER_AREA)
         if alpha is not None:
             alpha = cv2.resize(alpha, (w, h), interpolation=cv2.INTER_AREA)
+    focus_core = _focus_core_mask(h, w, focus_rect) if focus_rect is not None else None
+    result: np.ndarray | None = None
     if alpha is not None:
         opaque = alpha > 32
         if .002 < opaque.mean() < .965:
-            return opaque.astype(np.uint8)
+            result = opaque.astype(np.uint8)
 
-    # Keep *all* strokes of a drawing on a plain background, including floating
-    # accessories and transparent-looking white gaps inside the character.
-    ink = flat_background_mask(rgb)
-    if ink is not None:
-        contours, _ = cv2.findContours(ink, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        cv2.drawContours(ink, contours, -1, 1, cv2.FILLED)
-        return ink
+    if result is None:
+        # Keep *all* strokes of a drawing on a plain background, including floating
+        # accessories and transparent-looking white gaps inside the character.
+        ink = flat_background_mask(rgb)
+        if ink is not None:
+            contours, _ = cv2.findContours(ink, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            cv2.drawContours(ink, contours, -1, 1, cv2.FILLED)
+            result = ink
 
-    # With a detailed scene preserve the top down through the upper body. This
-    # also covers flowing hair above a bent head. A small local region (e.g. a
-    # face in a close-up) is insufficient evidence for cropping the rest.
-    subject = subject_mask(rgb, cv2.Canny(rgb, 80, 125) > 0)
-    if subject is None:
-        return None
-    protected = subject.astype(np.uint8)
-    _, y, _, height = cv2.boundingRect(protected)
-    if height < .60 * h or y > .27 * h:
-        return None
-    # A broad crown can be a raised arm, trailing hair or an accessory. Include
-    # more of the lower body in that case instead of framing only the accessory.
-    crown = protected[y:y + round(.15 * height)]
-    span = np.count_nonzero(crown.any(axis=0)) / w
-    extent = .53 + .20 * np.clip((span - .3) / .45, 0, 1)
-    protected[y + round(extent * height):] = 0
-    pad = max(1, round(.04 * h))
-    return cv2.dilate(protected, np.ones((2 * pad + 1,) * 2, np.uint8))
+    if result is None:
+        # With a detailed scene preserve the top down through the upper body. This
+        # also covers flowing hair above a bent head. A small local region (e.g. a
+        # face in a close-up) is insufficient evidence for cropping the rest.
+        subject = subject_mask(rgb, cv2.Canny(rgb, 80, 125) > 0)
+        if subject is not None:
+            protected = subject.astype(np.uint8)
+            _, y, _, height = cv2.boundingRect(protected)
+            if height >= .60 * h and y <= .27 * h:
+                # A broad crown can be a raised arm, trailing hair or an accessory. Include
+                # more of the lower body in that case instead of framing only the accessory.
+                crown = protected[y:y + round(.15 * height)]
+                span = np.count_nonzero(crown.any(axis=0)) / w
+                extent = .53 + .20 * np.clip((span - .3) / .45, 0, 1)
+                protected[y + round(extent * height):] = 0
+                pad = max(1, round(.04 * h))
+                result = cv2.dilate(protected, np.ones((2 * pad + 1,) * 2, np.uint8))
+
+    # Auto-protect upper-central head core when cached/local anime matte is available.
+    if focus_core is None:
+        try:
+            from .anime_matting import extract_character_matte
+
+            matte = extract_character_matte(rgb, alpha, allow_download=False)
+            if matte is not None:
+                fg = (matte >= 0.45).astype(np.uint8)
+                ratio = float(fg.mean())
+                if 0.04 <= ratio <= 0.90:
+                    bx, by, bw, bh = cv2.boundingRect(fg)
+                    if bw >= 8 and bh >= 16:
+                        hy0 = by + int(round(0.12 * bh))
+                        hy1 = by + int(round(0.38 * bh))
+                        hx0 = bx + int(round(0.20 * bw))
+                        hx1 = bx + int(round(0.80 * bw))
+                        head = np.zeros((h, w), dtype=np.uint8)
+                        head[hy0:hy1, hx0:hx1] = fg[hy0:hy1, hx0:hx1]
+                        if np.any(head):
+                            result = head if result is None else (result | head)
+        except Exception:
+            pass
+
+    if focus_core is not None:
+        result = focus_core if result is None else (result | focus_core)
+    return result
 
 
 def _badge_crop(board: BoardGeometry, config: ProcessConfig, rgb: np.ndarray,
@@ -330,9 +437,29 @@ def _place(board: BoardGeometry, config: ProcessConfig, rgb: np.ndarray,
     rotated = _place_upright(board, contain, rgb.swapaxes(0, 1), None, bottom)
     _, _, rot_vis = _visible_box(rotated)
     if config.board_shape == BoardShapeMode.WORK_BADGE:
+        def _rot90_cw_rect(rect: tuple[float, float, float, float] | list[float]) -> tuple[float, float, float, float]:
+            x0, y0, x1, y1 = (float(v) for v in rect)
+            return (max(0.0, 1.0 - y1), max(0.0, x0), min(1.0, 1.0 - y0), min(1.0, x1))
+
         rot_rgb = cv2.rotate(rgb, cv2.ROTATE_90_CLOCKWISE)
         rot_alpha = cv2.rotate(alpha, cv2.ROTATE_90_CLOCKWISE) if alpha is not None else None
-        smart_no_rot = config.model_copy(update={"shape_auto_rotate": False})
+        side = "bottom" if bottom else "top"
+        rot_updates: dict = {"shape_auto_rotate": False}
+        orig_focus = getattr(config, f"{side}_focus_rect", None)
+        if orig_focus is not None and len(orig_focus) == 4:
+            rot_updates[f"{side}_focus_rect"] = _rot90_cw_rect(orig_focus)
+        orig_zones = getattr(config, f"{side}_ink_zones", None) or []
+        if orig_zones:
+            rot_zones = []
+            for z in orig_zones:
+                if isinstance(z, dict) and z.get("rect") and len(z["rect"]) == 4:
+                    rot_zones.append({**z, "rect": list(_rot90_cw_rect(z["rect"]))})
+                elif hasattr(z, "rect") and len(z.rect) == 4:
+                    rot_zones.append(z.model_copy(update={"rect": list(_rot90_cw_rect(z.rect))}))
+                else:
+                    rot_zones.append(z)
+            rot_updates[f"{side}_ink_zones"] = rot_zones
+        smart_no_rot = config.model_copy(update=rot_updates)
         rot_smart = _place_upright(board, smart_no_rot, rot_rgb, rot_alpha, bottom)
         _, _, rot_smart_vis = _visible_box(rot_smart)
         if rot_smart_vis >= 1.10 * rot_vis:
@@ -463,10 +590,11 @@ def _place_upright(board: BoardGeometry, config: ProcessConfig, rgb: np.ndarray,
         (alpha is None or (alpha < 128).mean() < 0.04)
         and flat_background_mask(rgb) is None
     )
+    focus_rect = _resolve_focus_rect(config, bottom)
     if config.shape_fit == "smart" and full_bleed and not badge:
         # Full-bleed illustrations on shaped boards must ALWAYS cover 100% of the board
         # (never shrink & smear blurry `_extend_color` stripes across empty top/bottom bands).
-        importance = _importance(rgb, alpha)
+        importance = _importance(rgb, alpha, focus_rect=focus_rect)
         cover_zoom = max(1.0, w / max(base_w, 1e-6), h / max(base_h, 1e-6))
         max_zoom = max(cover_zoom, min(cover_zoom * 1.28, 2.2))
         material_float = (material > 0).astype(np.float32)
@@ -510,7 +638,7 @@ def _place_upright(board: BoardGeometry, config: ProcessConfig, rgb: np.ndarray,
                 )
         if best_cover is not None:
             return best_cover
-    protected = _protected_subject(rgb, alpha)
+    protected = _protected_subject(rgb, alpha, focus_rect=focus_rect)
     if protected is None:
         return best
     if badge:
@@ -518,7 +646,7 @@ def _place_upright(board: BoardGeometry, config: ProcessConfig, rgb: np.ndarray,
 
     # Search every translation at a few scales. Correlation measures retained subject
     # weight. A smaller reward for filling the board keeps busy backgrounds natural.
-    importance = _importance(rgb, alpha)
+    importance = _importance(rgb, alpha, focus_rect=focus_rect)
     maximum = min(2.2, max(1.25, w / base_w, h / base_h))
     best_score = -np.inf
     material_float = (material > 0).astype(np.float32)

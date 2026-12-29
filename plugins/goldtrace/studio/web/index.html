@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#0d0f14">
   <title>GoldTrace Studio · 本地 AI 艺术板工作室</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./styles.css?v=4.12.6">
-  <link rel="stylesheet" href="./artwork.css?v=4.12.6">
-  <script src="viewer3d.js?v=4.12.6" defer></script>
-  <script type="module" src="./app.js?v=4.12.6"></script>
+  <link rel="stylesheet" href="./styles.css?v=4.13.2">
+  <link rel="stylesheet" href="./artwork.css?v=4.13.2">
+  <script src="viewer3d.js?v=4.13.2" defer></script>
+  <script type="module" src="./app.js?v=4.13.2"></script>
 </head>
 <body>
   <header class="studio-header">
@@ -129,10 +129,12 @@
       <div id="compactActions"></div>
       <div class="dock-scroll">
         <section class="standalone-box" id="standaloneBox" aria-labelledby="standaloneTitle">
-          <div class="standalone-head">
+          <details id="standaloneDetails" class="standalone-details" open>
+          <summary class="standalone-head">
             <span id="standaloneTitle">✨ 独立高精提线</span>
-            <span id="hfTokenBadge" class="hf-badge">未配置</span>
-          </div>
+            <span class="standalone-head-right"><span id="hfTokenBadge" class="hf-badge">未配置</span><i data-icon="chevron"></i></span>
+          </summary>
+          <div class="standalone-drawer-body">
           <label class="provider-label" for="lineartProvider">高精提线引擎</label>
           <select id="lineartProvider" class="provider-select" aria-label="高精提线引擎">
             <option value="modelscope">魔搭 ModelScope · Qwen-Image-Edit-2511（国内免翻墙免费）</option>
@@ -191,6 +193,8 @@
           <button id="builtinExtractBtn" type="button" class="btn secondary builtin-cta" disabled title="使用升级版内置本地算法提取线稿（纯黑白线稿与简单平涂图免外网/免Token）">⚡ 内置本地提线（简单图免网）</button>
           <div id="lineartSourceBadge" class="lineart-source-badge preview" role="status" aria-live="polite">当前：普通边缘预览（请点上方一键高精提线）</div>
           <small id="engineModeHint" class="field-hint">导入图片后只是普通边缘预览，不是高精线稿。选择引擎并点「✨ 一键高精提线」，云端出图后会在本机用 comb8 贴合到原图。</small>
+          </div>
+          </details>
         </section>
         <fieldset id="inspectorFields" disabled>
           <section class="craft-mode">
@@ -378,6 +382,7 @@
               </div>
               <div id="monoShadingModes" class="segments shading-grid" role="group" aria-label="无彩印阴影模式">
                 <button type="button" data-mono-shading="none" aria-pressed="true">无阴影</button>
+                <button type="button" data-mono-shading="cel_duo" aria-pressed="false">赛璐璐影</button>
                 <button type="button" data-mono-shading="four_tone" aria-pressed="false">四阶分色</button>
                 <button type="button" data-mono-shading="halftone" aria-pressed="false">漫画网点</button>
                 <button type="button" data-mono-shading="hatching" aria-pressed="false">45°斜排线</button>
@@ -386,7 +391,7 @@
                 <input id="monoShadingStrength" type="range" min="0" max="100" step="1" value="55">
               </label>
               <label class="check-mini"><input id="monoProtectSkin" type="checkbox" checked>肤色保护（保持人脸干净无杂点）</label>
-              <small id="monoShadingHint" class="field-hint">仅在「阻焊字符 / 纯沉金」无彩印模式下生效：四阶分色利用阻焊盖铜与沉金呈现明暗层次，漫画网点/斜排线适合白油黑字或黑油白字高反差板。</small>
+              <small id="monoShadingHint" class="field-hint">仅在「阻焊字符 / 纯沉金」无彩印模式下生效：赛璐璐影用线稿锁影+铜浮雕/丝印双层，四阶分色利用阻焊盖铜与沉金呈现明暗层次，漫画网点/斜排线适合高反差板。</small>
             </div>
           </details>
           <section class="presets"><h3>一键风格预设</h3><div id="presetGrid"></div></section>

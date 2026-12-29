@@ -54,7 +54,7 @@ description: "选中 GoldTrace PCB 制板、明确指定当前聊天用于制板
 
 双面链接应有相同的端口、session 和 revision，分别标为 top 和 bottom。按先正后背顺序，每次只读取并处理当前原图。两份母稿准备好后，先对正面链接调用 goldtrace_apply，再对**刚返回的新 back 链接**调用 goldtrace_apply。原始背面链接只用于取图，写入它会丢失刚导入的正面。以第二次返回的工程为准。
 
-工作室 4.7.0（8774）、4.8.0（8775）、4.9.0（8776）、4.10.0（8777）、4.11.0（8778）、4.12.0（8779）、4.12.1（8780）只读兼容。4.9 起仍可带 `proof=lines` 或 `proof=overlay`，4.10 起还可按 `proof_layers` 查看 `detail`。旧链接不能直接做局部拖动。对旧链接调用 goldtrace_apply 会先核对工程版本并复制到 4.12.2（8781）。后续导入和交付都用新副本链接。旧服务已关闭或链接失效时，用已保存的 .gtpcb 在新版工作室重新打开。
+工作室 4.7.0（8774）、4.8.0（8775）、4.9.0（8776）、4.10.0（8777）、4.11.0（8778）、4.12.0（8779）、4.12.1（8780）只读兼容。4.9 起仍可带 `proof=lines` 或 `proof=overlay`，4.10 起还可按 `proof_layers` 查看 `detail`。旧链接不能直接做局部拖动。对旧链接调用 goldtrace_apply 会先核对工程版本并复制到 4.13.1（8781）。后续导入和交付都用新副本链接。旧服务已关闭或链接失效时，用已保存的 .gtpcb 在新版工作室重新打开。
 
 导出 .epro 后，用户可主动点「打开嘉立创 EDA」再手动选择文件。不要自动连接、上传、配对或下单。
 
@@ -96,6 +96,21 @@ description: "选中 GoldTrace PCB 制板、明确指定当前聊天用于制板
 给出同一最终工程的「正面编辑」和「背面编辑」可点击链接，说明需在工作室进程和会话有效时打开，提醒保存 .gtpcb。需要跨重启恢复时，可在插件解压根目录对选好的存档运行 `python -B plugins/goldtrace/runtime.py --link "画稿.gtpcb"`。它会在本机另存快照，用相同 session 和 revision，将 `view=top` 改为 `view=bottom` 即可打开背面。重新启动工作室后可恢复快照，后续修改仍须另存。说明未解决的检查项。未经授权不外发、不下单。
 
 如需诊断调用 goldtrace_status。首次安装后工具尚未出现时，可在本技能目录用 UTF-8 标准输入将 JSON 参数传给 `python -B ../../goldtrace.py call goldtrace_create` 等同名命令。第一行是元数据，后面每行是一张 PNG 的 Base64。批量校验按 `review_images` 排列，须通过工具把图像呈现给模型，不在聊天输出 Base64。
+
+## 0.4.8 / Studio 4.13.1 扩展能力（与独立版、Antigravity 版功能对齐）
+
+- **`goldtrace_create` 可选直传参数**：
+  - `board_shape`（13 种：`rounded_rect`、`auto_silhouette`、`popout_frame`、`torii_gate`、`gothic_arch`、`circle_badge`、`standee`、`arknights_pass`、`work_badge`、`portrait_frame`、`open_frame`、`chamfer_card`、`custom_mask` 配 `shape_mask_path`）。
+  - `mask_color` / `silk_color`：阻焊底色与字符油墨色。
+  - `shading_mode`（`none` / `cel_duo` / `four_tone` / `halftone` / `hatching`）+ `shading_strength`（0–100）。无彩印板推荐 **`cel_duo` 赛璐璐阶梯影**（封闭线稿内锁影，中阶阻焊盖铜浮雕 + 深阶矢量丝印）。
+  - `lanyard_ear`：为异形板自动添加顶部挂绳耳；`enable_copper_emboss`：彩印沉金模式下启用 35µm 铜浮雕底纹。
+  - `front_focus_rect` / `back_focus_rect`：`[x0, y0, x1, y1]` 人脸/核心保护框（未旋转、未镜像原图归一化 0..1），防止 `work_badge` / `circle_badge` / `torii_gate` 等孔槽裁切到脸并排除阴影污染；在 `work_badge` 自动顺时针旋转 90° 时后端会自动同步旋转保护框与选区。
+  - `front_spot_gold_path` / `back_spot_gold_path`：局部大片烫金/沉金语义掩膜；`front_silk_mask_path` / `back_silk_mask_path`：语义字符填色掩膜。
+- **工作室端同步优化**：
+  - 图文编辑支持文字/图案旋转角度 `artRotate`（`-180°..180°` 与 `0°/90°/-90°/180°` 快捷按钮）。
+  - 嘉立创 EDA `.epro` 导出改为纯层策略（外框安全保留单个原生三次贝塞尔 `IMAGE`，否则输出无缝逐组件 `FILL` 区域，消除横切缝与 `copperThickness1oz` 外接框重叠报错）。
+  - 上传单图/双图时自动检测低分辨率或 `_square1200` / 缩略图并弹出提醒，在本地预检常驻「原图分辨率检查」。
+  - 工作室右侧「可选：外置 API / 本地提线」默认折叠，展开即可使用多平台自定义 API（ModelScope / NVIDIA NIM / HF ZeroGPU / Gemini API / OpenAI 兼容）、网页会员直连及内置本地提线。
 
 ## 独立提线引擎（无需外部 AI 绘图）
 - 工作室内置 `pcb_art.standalone_lineart`（Hugging Face ZeroGPU `FLUX.1-Kontext-Dev` + 本机 `comb8` 弹性配准）。

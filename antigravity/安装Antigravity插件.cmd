@@ -1,0 +1,10 @@
+@echo off
+setlocal EnableExtensions DisableDelayedExpansion
+for /f "tokens=2 delims=:" %%P in ('chcp') do set "PreviousCodePage=%%P"
+chcp 65001 >nul
+python.exe -I -B -X utf8 "%~dp0install_antigravity.py" %*
+set "InstallResult=%ERRORLEVEL%"
+if not "%InstallResult%"=="0" echo 安装未完成。请确认已安装 Python 3.10 或更新版本并勾选 Add Python to PATH，详见安装说明.md。
+if defined PreviousCodePage chcp %PreviousCodePage% >nul
+if "%~1"=="" pause
+exit /b %InstallResult%

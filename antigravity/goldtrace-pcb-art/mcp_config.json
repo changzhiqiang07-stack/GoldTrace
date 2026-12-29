@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "goldtrace_studio": {
+      "command": "python",
+      "args": [
+        "-B",
+        "-u",
+        "${PLUGIN_ROOT}/goldtrace.py"
+      ],
+      "env": {
+        "PYTHONIOENCODING": "utf-8",
+        "PYTHONUTF8": "1",
+        "GOLDTRACE_PORT": "8782",
+        "GOLDTRACE_PLUGIN_MODE": "antigravity"
+      }
+    }
+  }
+}

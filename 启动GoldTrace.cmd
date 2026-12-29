@@ -6,6 +6,7 @@ set "ROOT=%~dp0"
 set "VENV_PY=%LOCALAPPDATA%\GoldTrace\venv\Scripts\python.exe"
 set "RUNTIME=%ROOT%plugins\goldtrace\runtime.py"
 set "LAUNCH=%ROOT%plugins\goldtrace\studio\launch_studio.py"
+set "GOLDTRACE_PLUGIN_MODE=standalone"
 if /i "%~1"=="--install-codex" goto :codex
 if not exist "%LAUNCH%" (
   echo 找不到 GoldTrace 工作室文件，请完整解压 ZIP 后再运行。

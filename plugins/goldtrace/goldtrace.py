@@ -6,6 +6,7 @@ import base64
 import hashlib
 import json
 import math
+import os
 import re
 import secrets
 import sys
@@ -19,7 +20,7 @@ from runtime import HOST, PORT, STUDIO_VERSION, URL, start_studio
 
 MAX_FILE = 48 * 1024 * 1024
 MAX_RESPONSE = 128 * 1024 * 1024
-LEGACY_STUDIOS = {8774: "4.7.0", 8775: "4.8.0", 8776: "4.9.0", 8777: "4.10.0", 8778: "4.11.0", 8779: "4.12.0", 8780: "4.12.1"}
+LEGACY_STUDIOS = {8774: ("4.7.0",), 8775: ("4.8.0",), 8776: ("4.9.0",), 8777: ("4.10.0",), 8778: ("4.11.0",), 8779: ("4.12.0",), 8780: ("4.12.1",)}
 DETAIL_PORTS = (8777, 8778, 8779, 8780, PORT)
 PROOF_HINT_PORTS = (8776, *DETAIL_PORTS)
 STUDIO_HOSTS = {f"{HOST}:{port}" for port in (PORT, *LEGACY_STUDIOS)}
@@ -43,8 +44,8 @@ def field(label: str) -> dict:
     return {"type": "string", "description": label, "minLength": 1}
 
 
-LINK = field("GoldTrace 本机画稿链接，包含 session、view、revision。4.9 至 4.12 可附加 proof=lines 或 proof=overlay。")
-INK = field("与该面原图对应的白底黑线母稿绝对路径。彩色画稿先由 Codex 内置图像生成逐面精绘。已有成品线稿可直接传该面原图路径。")
+LINK = field("GoldTrace 本机画稿链接，包含 session、view、revision。4.9 至 4.13 可附加 proof=lines 或 proof=overlay。")
+INK = field("与该面原图对应的白底黑线母稿绝对路径。彩色画稿先由 Codex 内置 image_gen逐面精绘。已有成品线稿可直接传该面原图路径。")
 MODE = {"type": "string", "enum": list(MODES), "description": "osp 白板黑线，enig 白板金线，color 彩印沉金，keep 保留工艺。"}
 ZONES = {
     "type": "array", "maxItems": MAX_ZONES,
@@ -80,12 +81,38 @@ TOOLS = [
          ["front_path"]),
     tool("goldtrace_create",
          "用户在普通对话选中 GoldTrace 或在 PCB-Studio 中只发画稿即请求制板。"
-         "一张图正背同稿，两张图按发送顺序独立制作正背面。彩色原图先用 Codex 内置图像生成分别精绘，已有黑白线稿直接用。"
-         "先核对朝向、指尖和遮挡。全部母稿备齐后只创建一次，默认白板黑线。"
+         "一张图正背同稿，两张图按发送顺序独立制作正背面。彩色原图先用 Codex 内置 image_gen分别精绘，已有黑白线稿直接用。"
+         "支持指定异形板型、人物焦点框、阻焊/字符色、阴影模式（含 cel_duo 赛璐璐阶梯影）、铜浮雕以及局部烫金/字符/自定义异形轮廓掩膜。"
          "工程建好先给出正反面编辑链接，随后用 goldtrace_review 一次检查两面。仅发现明确错误时重绘对应面。",
          {"front_path": field("第一张原图的本机绝对路径，保留彩色原图。"), "lineart_path": INK,
           "back_path": field("仅双图时传第二张原图的本机绝对路径，与 back_lineart_path 一起传。"),
-          "back_lineart_path": INK, "mode": MODE, "front_zones": ZONES, "back_zones": ZONES},
+          "back_lineart_path": INK, "mode": MODE, "front_zones": ZONES, "back_zones": ZONES,
+          "board_shape": {"type": "string", "enum": [
+              "rounded_rect", "auto_silhouette", "popout_frame", "torii_gate",
+              "gothic_arch", "circle_badge", "standee", "arknights_pass",
+              "work_badge", "portrait_frame", "open_frame", "chamfer_card", "custom_mask"
+          ], "description": "可选。板型，默认 rounded_rect。"},
+          "mask_color": {"type": "string", "enum": ["white", "black", "blue", "green", "red", "purple", "yellow"],
+                         "description": "可选。阻焊底色。"},
+          "silk_color": {"type": "string", "enum": ["white", "black", "blue", "red", "yellow"],
+                         "description": "可选。字符油墨颜色。"},
+          "shading_mode": {"type": "string", "enum": ["none", "cel_duo", "four_tone", "halftone", "hatching"],
+                           "description": "可选。无彩印阴影模式。推荐 cel_duo（线稿锁影+铜浮雕/丝印双层）。"},
+          "shading_strength": {"type": "integer", "minimum": 0, "maximum": 100,
+                               "description": "可选。阴影强度 0-100。"},
+          "lanyard_ear": {"type": "boolean", "description": "可选。是否为异形板添加顶部挂绳耳。"},
+          "enable_copper_emboss": {"type": "boolean", "description": "可选。彩印沉金模式下是否启用 35µm 铜浮雕底纹。"},
+          "front_focus_rect": {"type": "array", "minItems": 4, "maxItems": 4,
+                               "items": {"type": "number", "minimum": 0, "maximum": 1},
+                               "description": "可选。正面人物脸部/核心保护区 [x0,y0,x1,y1]，防异形孔位裁切与阴影污染。"},
+          "back_focus_rect": {"type": "array", "minItems": 4, "maxItems": 4,
+                              "items": {"type": "number", "minimum": 0, "maximum": 1},
+                              "description": "可选。背面人物脸部/核心保护区 [x0,y0,x1,y1]。"},
+          "front_spot_gold_path": field("可选。正面局部大片沉金/烫金语义掩膜（黑白 PNG）。"),
+          "back_spot_gold_path": field("可选。背面局部大片沉金/烫金语义掩膜（黑白 PNG）。"),
+          "front_silk_mask_path": field("可选。正面语义白/彩字符填色掩膜（黑白 PNG）。"),
+          "back_silk_mask_path": field("可选。背面语义白/彩字符填色掩膜（黑白 PNG）。"),
+          "shape_mask_path": field("可选。custom_mask 板型所需的黑白异形轮廓掩膜 PNG。")},
          ["front_path", "lineart_path"]),
     tool("goldtrace_source", "读取选定工作室画稿的完整原始图作为 Codex 精绘输入，不含预览裁切。", {"link": LINK}, ["link"]),
     tool("goldtrace_apply", "仅用于已有工作室链接。将指定面的黑白母稿导入副本，默认 keep 保留原工艺。"
@@ -101,7 +128,7 @@ TOOLS = [
                                  "description": "detail 放大对照原画、重绘稿与校正稿，lines 看矢量线条，overlay 叠加彩印，auto 按工艺选择。"
                                                 "显式 layer（含 auto）优先于链接中的 proof。两者均省略时按 auto 处理。"}},
          ["link"]),
-    tool("goldtrace_align", "在 GoldTrace 4.12 新副本中微调指定面的彩印沉金对位，保留原工程。"
+    tool("goldtrace_align", "在 GoldTrace 4.13 新副本中微调指定面的彩印沉金对位，保留原工程。"
          "仅当用户需要，且可以从最新 overlay 校样明确辨认金线位置、目标和 alignment 坐标时使用。"
          "仅移动线条，不补线。处理后重新校验新副本正背面的单独金线与叠色。",
          {"link": LINK, "moves": MOVES}, ["link", "moves"]),
@@ -114,7 +141,7 @@ def _parse_studio_link(link: str) -> tuple[str, str, int, int, str]:
         raise ValueError("画稿链接含无效字符。")
     parts = urlsplit(link)
     if (parts.scheme, parts.path, parts.fragment) != ("http", "/", "") or parts.netloc not in STUDIO_HOSTS:
-        raise ValueError("只支持 GoldTrace 4.7 至 4.12 的本机画稿链接。")
+        raise ValueError("只支持 GoldTrace 4.7 至 4.13 的本机画稿链接。")
     query = parse_qs(parts.query, strict_parsing=True, keep_blank_values=True, max_num_fields=4)
     if any(len(values) != 1 for values in query.values()):
         raise ValueError("画稿链接中不能有重复参数。")
@@ -122,7 +149,7 @@ def _parse_studio_link(link: str) -> tuple[str, str, int, int, str]:
     if "proof" in query:
         layer = query.pop("proof")[0]
         if parts.port not in PROOF_HINT_PORTS or layer not in ("lines", "overlay"):
-            raise ValueError("只有 4.9 至 4.12 工作室支持 proof=lines 或 proof=overlay。")
+            raise ValueError("只有 4.9 至 4.13 工作室支持 proof=lines 或 proof=overlay。")
     if set(query) != {"session", "view", "revision"}:
         raise ValueError("请使用工作室的「复制 Codex 精绘请求」，链接需包含原稿版本。")
     key, face, version = (query[k][0] for k in ("session", "view", "revision"))
@@ -162,7 +189,9 @@ def _part_header(marker: str, field_name: str, filename: str, mime: str) -> byte
 
 def _creation_body(files: dict[str, str], headers: dict[str, str]):
     """Validate all local inputs first and stream them without a second full copy."""
-    if set(files) not in ({"front", "front_ink"}, {"front", "front_ink", "back", "back_ink"}):
+    allowed_opt = {"front_spot_gold", "back_spot_gold", "front_silk_mask", "back_silk_mask", "shape_mask"}
+    base = set(files) - allowed_opt
+    if base not in ({"front", "front_ink"}, {"front", "front_ink", "back", "back_ink"}):
         raise ValueError("每面都需同时提供原画和母稿。")
     marker = secrets.token_hex(24)
     chunks = []
@@ -342,13 +371,30 @@ def create(args: dict) -> dict:
         raise ValueError("双图请同时提供背面原画和背面精绘稿。")
     if not two and args.get("back_zones"):
         raise ValueError("单图背面随正面镜像，只需提供 front_zones。")
-    params = {"mode": args.get("mode", "osp")}
-    for key in ("front_zones", "back_zones"):
-        if args.get(key):
+    params: dict[str, str] = {"mode": args.get("mode", "osp")}
+    for key in ("front_zones", "back_zones", "front_focus_rect", "back_focus_rect"):
+        if args.get(key) is not None:
             params[key] = json.dumps(args[key], allow_nan=False, separators=(",", ":"))
+    for key in ("board_shape", "mask_color", "silk_color", "shading_mode"):
+        if args.get(key) is not None:
+            params[key] = str(args[key])
+    if args.get("shading_strength") is not None:
+        params["shading_strength"] = str(int(args["shading_strength"]))
+    for key in ("lanyard_ear", "enable_copper_emboss"):
+        if args.get(key) is not None:
+            params[key] = "true" if args[key] else "false"
     files = {"front": args["front_path"], "front_ink": args["lineart_path"]}
     if two:
         files.update(back=args["back_path"], back_ink=args["back_lineart_path"])
+    for arg_key, form_key in (
+        ("front_spot_gold_path", "front_spot_gold"),
+        ("back_spot_gold_path", "back_spot_gold"),
+        ("front_silk_mask_path", "front_silk_mask"),
+        ("back_silk_mask_path", "back_silk_mask"),
+        ("shape_mask_path", "shape_mask"),
+    ):
+        if args.get(arg_key):
+            files[form_key] = args[arg_key]
     state = request("/api/codex-create?" + urlencode(params), files=files)
     _check_faces(state, two)
     if two and (state["config"]["shape_fit"] != "contain" or state["config"]["shape_margin_mm"] != 0.8):
@@ -531,9 +577,20 @@ def _execute(name: str, args: dict) -> tuple[dict, bytes | list[bytes] | None]:
     for key in ("front_zones", "back_zones", "zones"):
         if key in args:
             validate_zones(args[key])
+    for key in ("front_focus_rect", "back_focus_rect"):
+        if key in args:
+            rect = args[key]
+            if (not isinstance(rect, list) or len(rect) != 4
+                    or not all(type(v) in (int, float) and 0 <= v <= 1 and math.isfinite(v) for v in rect)
+                    or rect[0] >= rect[2] or rect[1] >= rect[3]):
+                raise ValueError(f"{key} 必须为 [x0,y0,x1,y1] 归一化矩形。")
     if (not all(isinstance(v, str) and v.strip() for k, v in args.items()
-                if schema["properties"][k]["type"] == "string") or args.get("mode", "keep") not in MODES):
+                if schema["properties"][k].get("type") == "string") or args.get("mode", "keep") not in MODES):
         raise ValueError("请核对路径、链接与工艺选项。")
+    if "shading_strength" in args:
+        val = args["shading_strength"]
+        if type(val) is not int or not 0 <= val <= 100:
+            raise ValueError("shading_strength 必须为 0 至 100 的整数。")
     if args.get("layer", "auto") not in PROOF_LAYERS:
         raise ValueError("校样图层只支持 auto、detail、lines 或 overlay。")
     if name == "goldtrace_reuse" and args.get("mode", "osp") not in ("osp", "color", "enig"):
@@ -543,15 +600,16 @@ def _execute(name: str, args: dict) -> tuple[dict, bytes | list[bytes] | None]:
         sid, side, revision, port, link_layer = _parse_studio_link(args["link"])
         if name == "goldtrace_align":
             if port != PORT:
-                raise ValueError("局部微调仅支持 GoldTrace 4.12 工作室。")
+                raise ValueError("局部微调仅支持 GoldTrace 4.13 工作室。")
             validate_moves(args["moves"])
         if port in LEGACY_STUDIOS:
             if args.get("layer") == "detail" and port not in DETAIL_PORTS:
-                raise ValueError("旧工程仅支持原有校样。请先在 GoldTrace 4.12 副本中导入母稿并核对。")
-            expected = {"service": "goldtrace-local", "version": LEGACY_STUDIOS[port]}
-            if request("/api/health", port=port) != expected:
+                raise ValueError("旧工程仅支持原有校样。请先在 GoldTrace 4.13 副本中导入母稿并核对。")
+            health = request("/api/health", port=port)
+            if health.get("service") != "goldtrace-local" or health.get("version") not in LEGACY_STUDIOS[port]:
                 raise ValueError("旧链接的工作室版本不符，请打开保存的工程。")
     if port == PORT or name == "goldtrace_apply":
+        os.environ.setdefault("GOLDTRACE_PLUGIN_MODE", "codex")
         start_studio()
     if name == "goldtrace_status":
         return {"studio": URL + "/", **request("/api/health")}, None
@@ -559,8 +617,10 @@ def _execute(name: str, args: dict) -> tuple[dict, bytes | list[bytes] | None]:
         return create(args), None
     if name == "goldtrace_reuse":
         return reuse_board(args), None
-    if name == "goldtrace_align" and request("/api/health") != {"service": "goldtrace-local", "version": STUDIO_VERSION}:
-        raise ValueError("当前工作室版本不支持局部微调。")
+    if name == "goldtrace_align":
+        health = request("/api/health")
+        if health.get("service") != "goldtrace-local" or health.get("version") != STUDIO_VERSION:
+            raise ValueError("当前工作室版本不支持局部微调。")
     route = f"/api/session/{sid}"
     if name == "goldtrace_apply":
         if port in LEGACY_STUDIOS:
@@ -594,7 +654,7 @@ def dispatch(method: str, params: dict) -> dict:
         if version not in ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"):
             version = "2025-06-18"
         return {"protocolVersion": version, "capabilities": {"tools": {}},
-                "serverInfo": {"name": "goldtrace", "version": "0.4.7"}}
+                "serverInfo": {"name": "goldtrace", "version": "0.4.8"}}
     if method == "tools/list":
         return {"tools": TOOLS}
     if method == "ping":

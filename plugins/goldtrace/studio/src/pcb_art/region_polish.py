@@ -725,6 +725,70 @@ def _generate_halftone_dots(
     return (radius_px > 0.0) & (dist_px <= radius_px) & eligible
 
 
+def _lineart_locked_smooth(
+    raw_mask: np.ndarray,
+    existing_lines: np.ndarray,
+    px_per_mm: float,
+    min_area_mm2: float = 1.0,
+) -> np.ndarray:
+    """Smooth shadow zones strictly inside ink-enclosed cells so shadows never bleed across outlines."""
+    if not np.any(raw_mask):
+        return np.zeros(raw_mask.shape, dtype=bool)
+    smoothed = _smooth_cel_mask(raw_mask, px_per_mm, min_area_mm2=min_area_mm2)
+    if existing_lines is None or not np.any(existing_lines):
+        return smoothed
+    # Close 1-2px micro-gaps to form a crisp ink wall separating adjacent panels.
+    k_wall = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+    barrier = cv2.morphologyEx(existing_lines.astype(np.uint8), cv2.MORPH_CLOSE, k_wall, iterations=1)
+    open_space = (barrier == 0).astype(np.uint8)
+    num, labels = cv2.connectedComponents(open_space, connectivity=4)
+    if num <= 1:
+        return smoothed
+    raw_u8 = raw_mask.astype(np.uint8)
+    total_counts = np.bincount(labels.ravel(), minlength=num).astype(np.float32)
+    active_counts = np.bincount(labels.ravel(), weights=raw_u8.ravel(), minlength=num).astype(np.float32)
+    ratios = active_counts / np.maximum(1.0, total_counts)
+    # Cells with enough original shadow keep the smoothed shape inside that cell.
+    # Cells barely touched (< 18% raw fill) reject stray bleed entirely.
+    allowed_cell = np.zeros(num, dtype=bool)
+    allowed_cell[1:] = ratios[1:] >= 0.18
+    # Very large open background cells still respect raw smoothed shadow directly.
+    big_open = total_counts > (raw_mask.size * 0.25)
+    locked = smoothed & (allowed_cell[labels] | big_open[labels])
+    # Never lose genuine isolated shadow regions that lie on tiny closed pockets.
+    min_px = max(24, int(round(min_area_mm2 * px_per_mm * px_per_mm)))
+    return _filter_min_area(locked, min_px)
+
+
+def _keep_zones_mask(config: Any, shape_hw: tuple[int, int], bottom: bool) -> np.ndarray:
+    """Return binary mask of Agent-declared keep zones and focus rect in upright board coordinates."""
+    h, w = shape_hw
+    mask = np.zeros((h, w), dtype=bool)
+    side = "bottom" if bottom else "top"
+    rects: list[tuple[float, float, float, float]] = []
+    focus = getattr(config, f"{side}_focus_rect", None)
+    if focus is not None and len(focus) == 4:
+        fx0, fy0, fx1, fy1 = (float(v) for v in focus)
+        if 0.0 <= fx0 < fx1 <= 1.0 and 0.0 <= fy0 < fy1 <= 1.0:
+            rects.append((fx0, fy0, fx1, fy1))
+    zones = getattr(config, f"{side}_ink_zones", None) or []
+    for z in zones:
+        kind = z.get("kind") if isinstance(z, dict) else getattr(z, "kind", None)
+        rect = z.get("rect") if isinstance(z, dict) else getattr(z, "rect", None)
+        if kind == "keep" and rect and len(rect) == 4:
+            rx0, ry0, rx1, ry1 = (float(v) for v in rect)
+            if 0.0 <= rx0 < rx1 <= 1.0 and 0.0 <= ry0 < ry1 <= 1.0:
+                rects.append((rx0, ry0, rx1, ry1))
+    for rx0, ry0, rx1, ry1 in rects:
+        x0 = max(0, int(np.floor(rx0 * w)))
+        x1 = min(w, int(np.ceil(rx1 * w)))
+        y0 = max(0, int(np.floor(ry0 * h)))
+        y1 = min(h, int(np.ceil(ry1 * h)))
+        if x1 > x0 and y1 > y0:
+            mask[y0:y1, x0:x1] = True
+    return mask
+
+
 def _smooth_cel_mask(raw_mask: np.ndarray, px_per_mm: float, min_area_mm2: float = 1.4) -> np.ndarray:
     """Smooth shadow zone into sweeping cel-contour curves and drop tiny detached specks."""
     if not np.any(raw_mask):
@@ -848,7 +912,7 @@ def apply_mono_shading_to_layers(
 ) -> None:
     """Apply clean, matte-aware non-UV PCB shading with universal dense-lineart protection."""
     mode = getattr(config, "mono_shading_mode", "none")
-    if mode == "none" or mode not in ("four_tone", "halftone", "hatching"):
+    if mode == "none" or mode not in ("cel_duo", "four_tone", "halftone", "hatching"):
         return
 
     craft = config.craft_mode
@@ -983,12 +1047,15 @@ def apply_mono_shading_to_layers(
 
     sm = cv2.bilateralFilter(src, 9, 45, 9)
     skin_mask = _detect_skin_mask(sm, subject_hint=subject) if protect_skin else np.zeros((h, w), dtype=bool)
+    keep_mask = _keep_zones_mask(config, (h, w), bottom=bottom)
     if protect_skin and np.any(skin_mask):
         sk_r = max(2, int(round(0.55 * board.px_per_mm)))
         skin_mask = cv2.dilate(
             skin_mask.astype(np.uint8),
             cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (sk_r * 2 + 1, sk_r * 2 + 1)),
         ) > 0
+    if np.any(keep_mask):
+        skin_mask = skin_mask | keep_mask
 
     if source_is_lineart:
         ink_u8 = existing_lines.astype(np.uint8)
@@ -1019,6 +1086,9 @@ def apply_mono_shading_to_layers(
         eff_density = np.where(eff_density >= 0.14, np.maximum(eff_density, 0.52) * detail_atten, 0.0).astype(np.float32)
         lum = np.where(dark_silk, 1.0 - eff_density, eff_density).astype(np.float32)
         eligible = safe & ~line_buf & subject & (eff_density >= 0.10)
+        if np.any(keep_mask):
+            eligible = eligible & ~keep_mask
+            eff_density = np.where(keep_mask, 0.0, eff_density)
     else:
         # Edge-preserving Lab L* cel tone field (inpainted at <= 768px to prevent ink bleed).
         lab_full = cv2.cvtColor(src, cv2.COLOR_RGB2LAB)
@@ -1054,16 +1124,18 @@ def apply_mono_shading_to_layers(
             raw_tone = np.power(np.clip((0.80 - lum) / 0.80, 0.0, 1.0), 1.15).astype(np.float32)
             eff_density = (raw_tone * detail_atten * subject_soft).astype(np.float32)
             eligible = safe & ~line_buf & subject & (eff_density >= 0.08)
-            if protect_skin and np.any(skin_mask):
-                eligible = eligible & ~skin_mask
-                eff_density = np.where(skin_mask, 0.0, eff_density)
+            if (protect_skin and np.any(skin_mask)) or np.any(keep_mask):
+                excl = skin_mask if protect_skin else keep_mask
+                eligible = eligible & ~excl
+                eff_density = np.where(excl, 0.0, eff_density)
         else:
             raw_tone = np.power(np.clip((lum - 0.30) / 0.70, 0.0, 1.0), 1.25).astype(np.float32)
             eff_density = (raw_tone * detail_atten * subject_soft).astype(np.float32)
             eligible = safe & ~line_buf & subject & (eff_density >= 0.08)
-            if protect_skin and np.any(skin_mask):
-                eligible = eligible & ~skin_mask
-                eff_density = np.where(skin_mask, 0.0, eff_density)
+            if (protect_skin and np.any(skin_mask)) or np.any(keep_mask):
+                excl = skin_mask if protect_skin else keep_mask
+                eligible = eligible & ~excl
+                eff_density = np.where(excl, 0.0, eff_density)
 
     # Distance clearance for whole-circle halftone placement (zero clipped dots).
     clearance_px = cv2.distanceTransform((~line_buf & safe).astype(np.uint8), cv2.DIST_L2, 5)
@@ -1080,7 +1152,16 @@ def apply_mono_shading_to_layers(
     close_k5 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
     open_k3 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
 
-    if mode == "four_tone":
+    if mode == "cel_duo":
+        t_mid = max(0.20, 0.56 - 0.30 * strength)
+        t_deep = max(0.45, 0.80 - 0.26 * strength)
+        add_copper = _lineart_locked_smooth(
+            eligible & (eff_density >= t_mid), existing_lines, board.px_per_mm, min_area_mm2=1.2,
+        ) & safe & ~copper_line_buf & subject & ~keep_mask
+        add_silk = _lineart_locked_smooth(
+            eligible & (eff_density >= t_deep), existing_lines, board.px_per_mm, min_area_mm2=0.8,
+        ) & safe & ~line_buf & subject & ~keep_mask
+    elif mode == "four_tone":
         board_area = max(1, int(np.count_nonzero(safe)))
         enig_cap = int(board_area * 0.035)
         if dark_silk:
@@ -1138,16 +1219,24 @@ def apply_mono_shading_to_layers(
                     add_mask_open = _filter_min_area(spec_cand & (lum >= cutoff), min_blk)
     elif mode == "halftone":
         t_start = max(0.08, 0.40 - 0.28 * strength)
-        eligible_smooth = _smooth_cel_mask(
-            eligible & (eff_density >= t_start), board.px_per_mm, min_area_mm2=0.75,
-        ) & safe & ~line_buf & subject
+        eligible_smooth = _lineart_locked_smooth(
+            eligible & (eff_density >= t_start), existing_lines, board.px_per_mm, min_area_mm2=0.75,
+        ) & safe & ~line_buf & subject & ~keep_mask
         add_silk = _generate_halftone_dots(
             eff_density, eligible_smooth, board.px_per_mm, strength,
             allow_solid=False, clearance_px=clearance_px,
         )
+        if strength >= 0.35:
+            t_deep = max(0.50, 0.82 - 0.22 * strength)
+            add_copper = _lineart_locked_smooth(
+                eligible & (eff_density >= t_deep), existing_lines, board.px_per_mm, min_area_mm2=1.2,
+            ) & safe & ~copper_line_buf & subject & ~keep_mask
     elif mode == "hatching":
+        hatch_elig = _lineart_locked_smooth(
+            eligible, existing_lines, board.px_per_mm, min_area_mm2=0.8,
+        ) & safe & ~line_buf & subject & ~keep_mask
         add_silk = _generate_hatching_lines(
-            eff_density, eligible, board.px_per_mm, strength,
+            eff_density, hatch_elig, board.px_per_mm, strength,
             allow_solid=False, line_half_mm=0.078,
         )
 
