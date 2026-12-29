@@ -1,4 +1,4 @@
-import {readArtwork,writeArtwork} from './artwork-png.js?v=4.12.5';
+import {readArtwork,writeArtwork} from './artwork-png.js?v=4.12.6';
 
 const $ = id => document.getElementById(id);
 const clamp = (n,min,max) => Math.min(max,Math.max(min,n));
@@ -114,6 +114,7 @@ export async function openArtwork({url,request,side,revision,board,angle,hasOrig
     $('artBrushRow').hidden = !manual();
     $('artToleranceRow').hidden = manual();
     $('artSizeRow').hidden = region;
+    if ($('artRotateRow')) $('artRotateRow').hidden = region;
     $('artRGB').hidden = !color || keepPicture();
     $('artShadeRow').hidden = !region;
     $('artMaterials').hidden = color;
@@ -136,13 +137,20 @@ export async function openArtwork({url,request,side,revision,board,angle,hasOrig
     $('artHint').textContent = region ? (manual()
       ? '在图上拖动，蓝绿色区域为选区。'
       : '点击头发或衣物选中区域。可加选、减选，或刷选修边。')
-      : '点击或拖动调整位置，调节宽度后添加。提交后图文合并到当前面。';
+      : '点击或拖动调整位置，可调节宽度与旋转角度后添加。提交后图文合并到当前面。';
     for (const name of ['Tolerance','Brush','Size']) {
       const input = $('art'+name);
       const value = input.valueAsNumber;
       input.style.setProperty('--fill',100*(value-input.min)/(input.max-input.min)+'%');
       $('art'+name+'Value').textContent = name==='Tolerance' ? value.toFixed(2) :
         (name==='Size' ? value*.01*board.width_mm : value).toFixed(2) + ' mm';
+    }
+    const rotInput = $('artRotate');
+    if (rotInput) {
+      const rotVal = rotInput.valueAsNumber || 0;
+      rotInput.style.setProperty('--fill',100*(rotVal-rotInput.min)/(rotInput.max-rotInput.min)+'%');
+      if ($('artRotateValue')) $('artRotateValue').textContent = Math.round(rotVal) + '°';
+      for (const btn of buttons('angle')) markButton(btn, Number(btn.dataset.artAngle) === Math.round(rotVal));
     }
     for (const btn of buttons('tool')) markButton(btn,!panTool && btn.dataset.artTool===tool);
     for (const btn of buttons('alpha')) markButton(btn,Number(btn.dataset.artAlpha)===material);
@@ -186,8 +194,10 @@ export async function openArtwork({url,request,side,revision,board,angle,hasOrig
   }
   function drawStamp(c) {
     const size = width*$('artSize').valueAsNumber/100;
+    const rad = (($('artRotate')?.valueAsNumber) || 0) * Math.PI / 180;
     c.save();
     c.translate(stampX,stampY);
+    if (rad) c.rotate(rad);
     c.fillStyle=swatch(paint());
     if (mode==='text') {
       const fonts = {sans:'"Microsoft YaHei",sans-serif',serif:'SimSun,serif',kai:'KaiTi,serif'};
@@ -263,7 +273,12 @@ export async function openArtwork({url,request,side,revision,board,angle,hasOrig
         if (tinted) {
           const size = width*$('artSize').valueAsNumber/100;
           const h = size*picture.height/picture.width;
-          ctx.drawImage(tinted, stampX-size/2, stampY-h/2, size, h);
+          const rad = (($('artRotate')?.valueAsNumber) || 0) * Math.PI / 180;
+          ctx.save();
+          ctx.translate(stampX, stampY);
+          if (rad) ctx.rotate(rad);
+          ctx.drawImage(tinted, -size/2, -h/2, size, h);
+          ctx.restore();
         }
       } else drawStamp(ctx);
     }
@@ -551,9 +566,15 @@ export async function openArtwork({url,request,side,revision,board,angle,hasOrig
     if (!placing) stampAtCenter();
     sync();
   });
-  for (const id of ['artColor','artShade','artText','artFont','artSize','artTolerance','artBrush','artKeepColors','artKeepLines']) {
+  for (const button of buttons('angle')) on(button,'click',()=>{
+    if ($('artRotate')) $('artRotate').value = button.dataset.artAngle;
+    if (mode!=='region' && !placing) stampAtCenter();
+    sync();
+  });
+  for (const id of ['artColor','artShade','artText','artFont','artSize','artRotate','artTolerance','artBrush','artKeepColors','artKeepLines']) {
+    if (!$(id)) continue;
     on($(id),'input',()=>{
-      if (mode!=='region' && !placing && ['artText','artSize','artFont'].includes(id)) stampAtCenter();
+      if (mode!=='region' && !placing && ['artText','artSize','artFont','artRotate'].includes(id)) stampAtCenter();
       sync();
     });
   }
@@ -647,6 +668,7 @@ export async function openArtwork({url,request,side,revision,board,angle,hasOrig
   $('artKeepColors').checked=true;
   $('artKeepLines').checked=true;
   $('artSize').value='26';
+  if ($('artRotate')) $('artRotate').value='0';
   note(!hasOriginal ? '自动卡背可手动刷选、添加文字或图案。' :
     color ? '本地预览，提交后更新成品。' : '按当前工艺选材质。OSP 会将沉金图案转为丝印。');
   dialog.showModal();
