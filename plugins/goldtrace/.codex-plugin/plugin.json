@@ -1,7 +1,7 @@
 {
   "name": "goldtrace",
   "version": "0.4.8",
-  "description": "选中 GoldTrace 后发画稿即制板（Studio 4.13.1）：支持 13 种异形板与人脸焦点保护、cel_duo 赛璐璐锁影、文字/图案旋转、纯 FILL 0-DRC 立创 .epro，并可展开多平台 API/本地提线兜底。",
+  "description": "选中 GoldTrace 后发画稿即制板（Studio 4.13.1）：推荐规则方形板与 Codex 原生 / 云端 API 提线，支持彩印沉金、白板黑线、文字旋转 artRotate 与纯 FILL 0-DRC 立创 .epro 导出。",
   "author": {
     "name": "GoldTrace Studio"
   },
@@ -9,8 +9,8 @@
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "GoldTrace PCB 制板",
-    "shortDescription": "发图即制板 · Studio 4.13.1（异形/锁影/0-DRC导出）",
-    "longDescription": "在普通对话里点「添加」，选中 GoldTrace PCB 制板，直接发送一张或两张画稿。Codex 逐面精绘彩色原画，支持 13 种异形板型、人脸焦点保护、细颈加固、cel_duo 线稿锁影赛璐璐阶梯影、文字/图案旋转 artRotate、铜浮雕与局部烫金/字符掩膜。工作室内置可折叠的多平台 API/网页直连/本地提线面板，导出纯 FILL 无缝 0-DRC 嘉立创 .epro 与 Gerber。",
+    "shortDescription": "发图即制板 · 规则方形 / 云端 API / 0-DRC 导出",
+    "longDescription": "在普通对话里点「添加」，选中 GoldTrace PCB 制板，直接发送一张或两张画稿。Codex 逐面精绘彩色原画，推荐使用规则方形板（圆角卡 / 切角横卡）与彩印沉金或纯线稿白板黑线，支持文字/图案旋转 artRotate、铜浮雕与纯 FILL 无缝 0-DRC 嘉立创 .epro / Gerber 导出。工作室内置可折叠的多平台云端 API / 网页直连提线面板。",
     "developerName": "GoldTrace Studio",
     "category": "Creativity",
     "brandColor": "#C79540",

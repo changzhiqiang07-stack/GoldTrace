@@ -2,12 +2,12 @@
   "name": "goldtrace-pcb-art",
   "displayName": "GoldTrace PCB Art Studio",
   "version": "2.1.0",
-  "description": "自包含的 Antigravity PCB 艺术板插件（Studio 4.13.1）：内置双通道 AI 提线（Nano Banana / 可选浏览器 Gemini 自动去角标）、可展开多平台 API/本地提线兜底、13 种异形板与人脸焦点保护/细颈加固、cel_duo 线稿锁影、文字/图案旋转 artRotate，导出纯 FILL 0-DRC 嘉立创 .epro 与 Gerber。",
+  "description": "自包含的 Antigravity PCB 艺术板插件（Studio 4.13.1）：内置双通道原生 AI 提线（Nano Banana / 可选浏览器 Gemini 自动去角标）并可展开多平台云端 API；推荐规则方形板与彩印沉金/纯线稿白板黑线，支持文字/图案旋转 artRotate 与纯 FILL 0-DRC 嘉立创 .epro 导出。",
   "logo": "assets/logo.svg",
   "repository": "https://github.com/changzhiqiang07-stack/GoldTrace",
   "suggestedPrompts": [
-    "把这两张图按顺序做成双面彩印沉金 PCB 艺术板，开启 35µm 铜浮雕并帮我核对正反面叠色",
-    "用这张人物插画做圆形挂绳耳异形板，用 cel_duo 赛璐璐阶梯影并保护脸部不被挂孔或阴影遮挡",
-    "用浏览器里的 Gemini 把这张彩图提取成 1:1 纯白底黑线稿，再导入 GoldTrace 导出立创 .epro"
+    "把这两张图按顺序做成双面彩印沉金圆角卡 PCB 艺术板，开启 35µm 铜浮雕并帮我核对正反面叠色",
+    "用这张插画做规则圆角白板黑线 OSP 纯线稿 PCB（不开黑白阴影），导出立创 .epro",
+    "用浏览器里的 Gemini 把这张彩图提取成 1:1 纯白底黑线稿，再导入 GoldTrace 做成双面彩印沉金圆角卡"
   ]
 }

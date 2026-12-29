@@ -1,11 +1,11 @@
 ---
 name: pcb-art
-description: Use when the user asks to turn 1 or 2 illustrations into a double-sided PCB art board (彩印沉金、白板黑线 OSP、阻焊字符+沉金、异形PCB、立创EDA .epro 工程、Gerber 包) using the built-in GoldTrace PCB Art Studio v2.1.0 / Studio 4.13.1 plugin. Supports dual-channel AI lineart (default built-in Nano Banana image-generator, or optional browser Gemini via gemini.google.com with automatic corner watermark stripping), shaped-board focus fitting with thin-web reinforcement, character keep-zone protection, lineart-locked cel_duo/halftone/hatching shading, and mandatory goldtrace_review visual inspection.
+description: Use when the user asks to turn 1 or 2 illustrations into a double-sided PCB art board (彩印沉金、白板黑线 OSP、阻焊字符+沉金、立创EDA .epro 工程、Gerber 包) using the built-in GoldTrace PCB Art Studio v2.1.0 / Studio 4.13.1 plugin. Supports dual-channel AI lineart (default built-in Nano Banana image-generator, or optional browser Gemini via gemini.google.com with automatic corner watermark stripping) and mandatory goldtrace_review visual inspection. Defaults to regular rounded_rect boards with no mono shading unless the user explicitly asks for experimental shaped boards or shading.
 ---
 
 # GoldTrace PCB Art Studio v2.1.0（Antigravity 自包含插件 · Studio 4.13.1）
 
-本插件运行在独立端口 **`http://127.0.0.1:8782`**（`GOLDTRACE_PLUGIN_MODE=antigravity`），默认折叠「可选：外置 API / 本地提线」面板（展开即可使用与独立版一致的多平台 API / 网页直连 / 本地提线）；对旧版 `8781`（Studio `4.13.1`–`4.13.1`）及其他历史端口保持只读兼容与副本升级。
+本插件运行在独立端口 **`http://127.0.0.1:8782`**（`GOLDTRACE_PLUGIN_MODE=antigravity`），默认折叠「可选：外置 API / 本地提线」面板（展开可使用多平台云端 API / 网页直连；内置本地提线质量有限，不推荐使用）；对旧版 `8781`（Studio `4.12.2`–`4.13.1`）及其他历史端口保持只读兼容与副本升级。
 
 - 插件根目录：`%USERPROFILE%\.gemini\config\plugins\goldtrace-pcb-art`
 - 本地工作室地址：`http://127.0.0.1:8782/`
@@ -47,17 +47,15 @@ description: Use when the user asks to turn 1 or 2 illustrations into a double-s
      - `{"kind": "keep", "rect": [...]}`：眼睛、手指、表情等关键区，同时锁定无阴影与保护线条。
      - `{"kind": "contour", "rect": [...]}`：自然外轮廓易偏移区域（如手部/发梢）。
      - `{"kind": "simplify", "rect": [...]}`：重复密集装饰内线，适度精简避免糊团。
-2. **异形板适配（`board_shape`）**
-   支持 13 种板型：`rounded_rect`、`auto_silhouette`、`popout_frame`、`torii_gate`、`gothic_arch`、`circle_badge`、`standee`、`arknights_pass`、`work_badge`、`portrait_frame`、`open_frame`、`chamfer_card`、`custom_mask`（配 `shape_mask_path`）。
+2. **板型选择（`board_shape`，默认推荐规则方形）**
+   - **推荐**：`rounded_rect`（圆角卡）或 `chamfer_card`（切角横卡），或用户导入的成品 Gerber/GKO 轮廓。
+   - **实验性·暂不推荐**：`auto_silhouette`、`popout_frame`、`portrait_frame`、`standee`、`torii_gate`、`gothic_arch`、`circle_badge`、`arknights_pass`、`work_badge`、`open_frame`、`custom_mask` 等自动异形目前效果不稳定，仅在用户明确指定时才使用。
    - 异形轮廓统一经过 `_reinforce_thin_webs()` 细颈加固（自动补强 `< 2.6 mm` 脆弱连接桥并保持镂空窗有效）。
    - `lanyard_ear: true` 可为异形板自动添加顶部挂绳耳与 `3.2 mm` 钻孔。
    - 双孔工牌（`work_badge`）自动评估顺时针旋转 90° 收益并同步旋转 `focus_rect` 与 `ink_zones`。
-3. **无彩印阴影（`shading_mode` + `shading_strength` 0–100）**
-   - **`cel_duo`（无彩印板默认推荐）**：赛璐璐阶梯影，**线稿封闭区锁影**（不跨黑线溢色），中阶阴影走阻焊盖铜浮雕，深阶阴影走清晰矢量丝印。
-   - `four_tone`：四阶分色（盖铜 + 网点 + 少量沉金高光）。
-   - `halftone`：整圆 45° 漫画网点（已升级为线稿锁影 + 高强度深部铜浮雕托底）。
-   - `hatching`：单向 `+45°` 平行斜排线（已升级为线稿锁影）。
-   - `none`：纯线稿无阴影。
+3. **无彩印阴影（`shading_mode`，默认推荐 `none`）**
+   - **`none`（默认推荐）**：纯线稿无阴影；想要丰富明暗层次建议优先选择 `mode="color"` 彩印沉金。
+   - **实验性·暂不推荐**（仅在用户明确要求时开启）：`cel_duo`、`four_tone`、`halftone`、`hatching` 当前实际成图效果仍不够理想，不建议默认启用。
 4. **多层工艺增强（分层）**
    - **彩印沉金 SSR**（`mode="color"`）：支持 `enable_copper_emboss: true`（35µm 铜浮雕底纹）+ 可选生成语义局部烫金掩膜传入 `front_spot_gold_path` / `back_spot_gold_path`（王冠、武器、饰品等大片金属沉金）。
    - **无彩印阻焊/字符板**（`mode="osp"` / `mode="enig"`，配 `mask_color` / `silk_color`）：可选生成语义白/彩填色掩膜传入 `front_silk_mask_path` / `back_silk_mask_path`。

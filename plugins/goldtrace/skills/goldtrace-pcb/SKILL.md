@@ -97,12 +97,17 @@ description: "选中 GoldTrace PCB 制板、明确指定当前聊天用于制板
 
 如需诊断调用 goldtrace_status。首次安装后工具尚未出现时，可在本技能目录用 UTF-8 标准输入将 JSON 参数传给 `python -B ../../goldtrace.py call goldtrace_create` 等同名命令。第一行是元数据，后面每行是一张 PNG 的 Base64。批量校验按 `review_images` 排列，须通过工具把图像呈现给模型，不在聊天输出 Base64。
 
-## 0.4.8 / Studio 4.13.1 扩展能力（与独立版、Antigravity 版功能对齐）
+## 0.4.8 / Studio 4.13.1 使用建议与扩展能力
+
+> **推荐默认策略（重要）**：
+> - **板型**：自动剪影、立牌、破框、立绘越框等异形板目前效果不够稳定，**不推荐使用**；默认优先使用 **`rounded_rect`（圆角卡）或 `chamfer_card`（切角横卡）** 等规则方形板，或导入成品 Gerber/GKO 板框。仅在用户明确要求时再尝试其他异形板型。
+> - **阴影**：无彩印黑白阴影（`cel_duo` / `four_tone` / `halftone` / `hatching`）目前效果不佳，**不推荐使用**；无彩印板默认保持 **`shading_mode="none"`** 纯线稿，想要明暗层次建议直接选用 **`mode="color"`（彩印沉金）**。
+> - **提线**：工作室内置本地算法提线质量有限，**不推荐使用**；请优先使用 Codex 内置 `image_gen` 或云端 API（ModelScope / NVIDIA NIM / Gemini API / OpenAI 兼容 API）。
 
 - **`goldtrace_create` 可选直传参数**：
-  - `board_shape`（13 种：`rounded_rect`、`auto_silhouette`、`popout_frame`、`torii_gate`、`gothic_arch`、`circle_badge`、`standee`、`arknights_pass`、`work_badge`、`portrait_frame`、`open_frame`、`chamfer_card`、`custom_mask` 配 `shape_mask_path`）。
+  - `board_shape`（默认推荐 `rounded_rect` / `chamfer_card`；其他如 `auto_silhouette`、`popout_frame`、`standee`、`portrait_frame`、`torii_gate`、`gothic_arch`、`circle_badge`、`arknights_pass`、`work_badge`、`open_frame`、`custom_mask` 为实验性选项，仅在用户明确指定时启用）。
   - `mask_color` / `silk_color`：阻焊底色与字符油墨色。
-  - `shading_mode`（`none` / `cel_duo` / `four_tone` / `halftone` / `hatching`）+ `shading_strength`（0–100）。无彩印板推荐 **`cel_duo` 赛璐璐阶梯影**（封闭线稿内锁影，中阶阻焊盖铜浮雕 + 深阶矢量丝印）。
+  - `shading_mode`（默认推荐 `none`；`cel_duo` / `four_tone` / `halftone` / `hatching` 为实验性黑白阴影，暂不推荐）+ `shading_strength`（0–100）。
   - `lanyard_ear`：为异形板自动添加顶部挂绳耳；`enable_copper_emboss`：彩印沉金模式下启用 35µm 铜浮雕底纹。
   - `front_focus_rect` / `back_focus_rect`：`[x0, y0, x1, y1]` 人脸/核心保护框（未旋转、未镜像原图归一化 0..1），防止 `work_badge` / `circle_badge` / `torii_gate` 等孔槽裁切到脸并排除阴影污染；在 `work_badge` 自动顺时针旋转 90° 时后端会自动同步旋转保护框与选区。
   - `front_spot_gold_path` / `back_spot_gold_path`：局部大片烫金/沉金语义掩膜；`front_silk_mask_path` / `back_silk_mask_path`：语义字符填色掩膜。

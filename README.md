@@ -6,29 +6,33 @@
 
 | 版本 | 适合谁 | 一键入口 | 提线方式 | 下载链接 |
 | --- | --- | --- | --- | --- |
-| **独立软件版** | 不想装任何 AI 客户端，双击直接用 | `启动GoldTrace.cmd` | 多平台自定义 API + 网页会员直连 + 本地提线 | [GoldTrace-Standalone-0.4.8.zip](https://github.com/changzhiqiang07-stack/GoldTrace/releases/download/v0.4.8/GoldTrace-Standalone-0.4.8.zip) |
-| **Codex 插件版** | 使用 Windows 版 Codex 对话制板（优化升级自 `0.4.6`） | `安装插件.cmd` | **Codex 内置 `image_gen`** + 可展开外置 API/本地兜底 | [GoldTrace-Codex-0.4.8.zip](https://github.com/changzhiqiang07-stack/GoldTrace/releases/download/v0.4.8/GoldTrace-Codex-0.4.8.zip) |
-| **Antigravity 插件版** | 使用 Antigravity 对话制板（v2.1.0） | `安装Antigravity插件.cmd` | **Nano Banana / 可选浏览器 Gemini（自动去角标）** + 可展开外置 API/本地兜底 | [GoldTrace-Antigravity-0.4.8.zip](https://github.com/changzhiqiang07-stack/GoldTrace/releases/download/v0.4.8/GoldTrace-Antigravity-0.4.8.zip) |
+| **独立软件版** | 不想装任何 AI 客户端，双击直接用 | `启动GoldTrace.cmd` | **多平台云端 API** + 网页会员直连 | [GoldTrace-Standalone-0.4.8.zip](https://github.com/changzhiqiang07-stack/GoldTrace/releases/download/v0.4.8/GoldTrace-Standalone-0.4.8.zip) |
+| **Codex 插件版** | 使用 Windows 版 Codex 对话制板（优化升级自 `0.4.6`） | `安装插件.cmd` | **Codex 内置 `image_gen`** + 可展开云端 API | [GoldTrace-Codex-0.4.8.zip](https://github.com/changzhiqiang07-stack/GoldTrace/releases/download/v0.4.8/GoldTrace-Codex-0.4.8.zip) |
+| **Antigravity 插件版** | 使用 Antigravity 对话制板（v2.1.0） | `安装Antigravity插件.cmd` | **Nano Banana / 浏览器 Gemini（自动去角标）** + 可展开云端 API | [GoldTrace-Antigravity-0.4.8.zip](https://github.com/changzhiqiang07-stack/GoldTrace/releases/download/v0.4.8/GoldTrace-Antigravity-0.4.8.zip) |
 
 全部安装包与校验值见 [Releases v0.4.8](https://github.com/changzhiqiang07-stack/GoldTrace/releases/tag/v0.4.8) · [SHA256SUMS.txt](SHA256SUMS.txt) · [安装和使用说明](安装说明.md)。
 
-> 三个版本均共享 **`Studio 4.13.1`** 核心引擎。插件版默认把「可选：外置 API / 本地提线」面板折叠在右侧顶部，保持界面清爽；点击展开即可 100% 使用与独立版完全相同的自定义 API / 网页直连 / 本地提线能力。
+> [!IMPORTANT]
+> **使用建议（必读）**
+> - **板型建议**：目前人物剪影、立牌、破框、立绘越框等自动异形效果仍不够稳定，**不推荐使用**；推荐优先使用**规则方形板型**（圆角卡 / 切角横卡等，或导入现成的 Gerber / GKO 轮廓）。
+> - **阴影建议**：无彩印黑白阴影（`cel_duo` / 四阶分色 / 漫画网点 / 45° 斜排线）目前效果不佳，**不推荐使用**；无彩印板建议保持默认「无阴影」纯线稿，想要明暗层次请直接选用**彩印沉金**工艺。
+> - **提线建议**：内置本地算法提线质量有限，**不推荐使用**；独立版强烈建议配置**云端 API**（ModelScope / NVIDIA NIM / Gemini API / OpenAI 兼容 API）或网页会员直连，插件版直接使用 Codex / Antigravity 原生 AI 提线。
 
 ## 三版本功能对齐清单（Studio 4.13.1）
 
-| 功能 | 独立版 `0.4.8` | Codex 插件版 `0.4.8` | Antigravity 插件版 `2.1.0` |
-| --- | :---: | :---: | :---: |
-| 13 种异形板 + 细颈加固（`_reinforce_thin_webs`） | ✅ | ✅ | ✅ |
-| 人物抠图贴齐墨线（`refine_matte_with_lineart`）+ 人脸焦点保护（`focus_rect`） | ✅ | ✅ | ✅ |
-| 无彩印赛璐璐锁影 **`cel_duo`** / 四阶分色 / 整圆网点 / `+45°` 平行斜排线 | ✅ | ✅ | ✅ |
-| 双孔工牌 **`WORK_BADGE`** 自动顺时针旋转 90°（同步旋转 `focus_rect` 与 `ink_zones`） | ✅ | ✅ | ✅ |
-| 彩印沉金 35µm 铜浮雕 + 局部烫金 / 字符 / 自定义轮廓掩膜 | ✅ | ✅ | ✅ |
-| 文字 / 图案旋转角度 **`artRotate`**（`-180°..180°` + 快捷方向） | ✅ | ✅ | ✅ |
-| 嘉立创 EDA `.epro` 纯层无缝导出（0 横切缝、0 `copperThickness1oz` 重叠报错） | ✅ | ✅ | ✅ |
-| 低分辨率 / `_square1200` 缩略图导入提醒 + 预检常驻告警 | ✅ | ✅ | ✅ |
-| 多平台自定义 API（ModelScope / NVIDIA NIM / HF ZeroGPU / Gemini / OpenAI 兼容）+ 网页直连 + 本地免网 | ✅ 默认展开 | ✅ 默认折叠可展开 | ✅ 默认折叠可展开 |
-| AI 原生提线 + 自动角标清理（`strip_corner_watermark`） | — | Codex `image_gen` | Nano Banana / 浏览器 Gemini |
-| 本地端口 | `8781` | `8781` | `8782`（只读升级 `8781` 副本） |
+| 功能 | 独立版 `0.4.8` | Codex 插件版 `0.4.8` | Antigravity 插件版 `2.1.0` | 状态 / 建议 |
+| --- | :---: | :---: | :---: | --- |
+| 规则方形板（圆角卡 / 切角横卡）+ 彩印沉金 / 纯线稿白板黑线 | ✅ | ✅ | ✅ | **✅ 推荐主力** |
+| 云端 API 提线（ModelScope / NVIDIA NIM / HF ZeroGPU / Gemini / OpenAI 兼容）+ 网页直连 | ✅ 默认展开 | ✅ 默认折叠可展开 | ✅ 默认折叠可展开 | **✅ 推荐** |
+| AI 原生提线 + 自动角标清理（`strip_corner_watermark`） | — | Codex `image_gen` | Nano Banana / 浏览器 Gemini | **✅ 推荐** |
+| 彩印沉金 35µm 铜浮雕 + 局部烫金 / 字符掩膜 | ✅ | ✅ | ✅ | ✅ 可用 |
+| 文字 / 图案旋转角度 **`artRotate`**（`-180°..180°` + 快捷方向） | ✅ | ✅ | ✅ | ✅ 可用 |
+| 嘉立创 EDA `.epro` 纯层无缝导出（0 横切缝、0 `copperThickness1oz` 重叠报错） | ✅ | ✅ | ✅ | ✅ 可用 |
+| 低分辨率 / `_square1200` 缩略图导入提醒 + 预检常驻告警 | ✅ | ✅ | ✅ | ✅ 可用 |
+| 自动异形板（人物剪影 / 立牌 / 破框 / 立绘越框等） | ⚠️ | ⚠️ | ⚠️ | **⚠️ 实验性 / 暂不推荐** |
+| 无彩印黑白阴影（`cel_duo` / 四阶分色 / 网点 / 斜排线） | ⚠️ | ⚠️ | ⚠️ | **⚠️ 实验性 / 暂不推荐** |
+| 内置本地算法提线 | ⚠️ | ⚠️ | ⚠️ | **⚠️ 不推荐（建议走 API）** |
+| 本地端口 | `8781` | `8781` | `8782`（只读升级 `8781` 副本） | — |
 
 ## 仓库源码结构
 

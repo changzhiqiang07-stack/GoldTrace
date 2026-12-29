@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#0d0f14">
   <title>GoldTrace Studio · 本地 AI 艺术板工作室</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./styles.css?v=4.13.2">
-  <link rel="stylesheet" href="./artwork.css?v=4.13.2">
-  <script src="viewer3d.js?v=4.13.2" defer></script>
-  <script type="module" src="./app.js?v=4.13.2"></script>
+  <link rel="stylesheet" href="./styles.css?v=4.13.3">
+  <link rel="stylesheet" href="./artwork.css?v=4.13.3">
+  <script src="viewer3d.js?v=4.13.3" defer></script>
+  <script type="module" src="./app.js?v=4.13.3"></script>
 </head>
 <body>
   <header class="studio-header">
@@ -190,7 +190,7 @@
               <small class="field-hint" id="bridgePasteHint" hidden>已准备接收：直接按 Ctrl+V 粘贴图片，或再点一次选择文件。</small>
             </div>
           </details>
-          <button id="builtinExtractBtn" type="button" class="btn secondary builtin-cta" disabled title="使用升级版内置本地算法提取线稿（纯黑白线稿与简单平涂图免外网/免Token）">⚡ 内置本地提线（简单图免网）</button>
+          <button id="builtinExtractBtn" type="button" class="btn secondary builtin-cta" disabled title="本地算法提线质量有限，不推荐使用；仅作应急或已有纯黑白线稿参考，建议优先配置上方云端 API 或网页会员直连。">⚡ 内置本地提线（不推荐，仅应急，建议走上方 API）</button>
           <div id="lineartSourceBadge" class="lineart-source-badge preview" role="status" aria-live="polite">当前：普通边缘预览（请点上方一键高精提线）</div>
           <small id="engineModeHint" class="field-hint">导入图片后只是普通边缘预览，不是高精线稿。选择引擎并点「✨ 一键高精提线」，云端出图后会在本机用 comb8 贴合到原图。</small>
           </div>
@@ -374,7 +374,7 @@
             </div>
           </details>
           <details class="shading-card" id="monoShadingCard" open>
-            <summary><i data-icon="tone"></i>无彩印阴影层次<i data-icon="chevron"></i></summary>
+            <summary><i data-icon="tone"></i>无彩印阴影层次（实验性·暂不推荐）<i data-icon="chevron"></i></summary>
             <div class="detail-body controls">
               <div id="monoShadingDisabledNote" class="shading-disabled-note" hidden>
                 <span>当前为彩印工艺，阴影层次仅在阻焊字符 / 纯沉金模式生效。</span>
@@ -391,7 +391,7 @@
                 <input id="monoShadingStrength" type="range" min="0" max="100" step="1" value="55">
               </label>
               <label class="check-mini"><input id="monoProtectSkin" type="checkbox" checked>肤色保护（保持人脸干净无杂点）</label>
-              <small id="monoShadingHint" class="field-hint">仅在「阻焊字符 / 纯沉金」无彩印模式下生效：赛璐璐影用线稿锁影+铜浮雕/丝印双层，四阶分色利用阻焊盖铜与沉金呈现明暗层次，漫画网点/斜排线适合高反差板。</small>
+              <small id="monoShadingHint" class="field-hint">实验性功能，当前无彩印黑白阴影效果仍不够理想，不推荐使用。无彩印板建议保持「无阴影」纯线稿，或直接选用「彩印沉金」工艺。</small>
             </div>
           </details>
           <section class="presets"><h3>一键风格预设</h3><div id="presetGrid"></div></section>
@@ -420,7 +420,7 @@
               </div>
             </div>
           </details>
-          <details open><summary><i data-icon="layers"></i>板型 / 异形切割<i data-icon="chevron"></i></summary>
+          <details open><summary><i data-icon="layers"></i>板型 / 异形切割（推荐规则方形）<i data-icon="chevron"></i></summary>
             <div class="detail-body">
               <div class="shape-grid" role="group" aria-label="异形板型">
                 <button data-board-shape="rounded_rect">圆角卡</button>
@@ -445,7 +445,7 @@
                 <button id="uploadShapeMask" class="btn secondary"><i data-icon="upload"></i>导入板框</button>
                 <button id="drawShape" class="btn secondary" disabled><i data-icon="ink"></i>手绘板型</button>
               </div>
-              <p class="field-hint" id="shapeHint">透明图取轮廓，黑白图保留白色。Gerber ZIP / GKO 仅导入板框和内窗。</p>
+              <p class="field-hint" id="shapeHint">⚠️ 自动剪影 / 立牌 / 破框 / 立绘越框等异形目前效果不稳定，不推荐使用；推荐优先选择「圆角卡 / 切角横卡」等规则方形板，或导入成品 Gerber ZIP / GKO 板框。透明图取轮廓，黑白图保留白色。</p>
             </div>
           </details>
           <details open><summary><i data-icon="nodes"></i>沉金线条精绘<i data-icon="chevron"></i></summary><div class="detail-body controls" id="goldControls"></div></details>
