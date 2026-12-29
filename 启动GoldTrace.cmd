@@ -12,7 +12,7 @@ if not exist "%LAUNCH%" (
   goto :fail
 )
 if exist "%VENV_PY%" (
-  "%VENV_PY%" -B -c "import uvicorn, fastapi, gradio_client, cv2, vtracer, shapely, pydantic, skimage, httpx" >nul 2>&1
+  "%VENV_PY%" -B -c "import uvicorn, fastapi, gradio_client, cv2, vtracer, shapely, pydantic, skimage, httpx, onnxruntime" >nul 2>&1
   if errorlevel 1 goto :setup
   goto :launch
 )

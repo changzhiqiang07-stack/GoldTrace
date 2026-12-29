@@ -36,7 +36,7 @@ def _studio_port() -> int:
 STUDIO = Path(__file__).resolve().parent / "studio"
 HOST = "127.0.0.1"
 PORT = _studio_port()
-STUDIO_VERSION = "4.12.2"
+STUDIO_VERSION = "4.12.3"
 URL = f"http://{HOST}:{PORT}"
 VENV_PYTHON = "Scripts/python.exe" if os.name == "nt" else "bin/python"
 HIDDEN = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -199,6 +199,7 @@ sys.path.insert(0, 'src')
 import uvicorn
 from vtracer import Config
 import gradio_client
+import onnxruntime
 from pcb_art.server import app
 """
     try:

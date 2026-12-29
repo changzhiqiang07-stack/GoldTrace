@@ -487,7 +487,7 @@ let proofOverlay = '';
 let pinMode = false, pinDrag = null;
 const hasProof = () => stageMode !== '3d' && Boolean(session?.['has_' + stageMode + '_proof']);
 const showingProof = () => view === 'gold_vectors' && hasProof();
-const supportsRegistration = () => ['4.9.0','4.10.0','4.11.0','4.12.0','4.12.1','4.12.2'].includes(studioVersion);
+const supportsRegistration = () => ['4.9.0','4.10.0','4.11.0','4.12.0','4.12.1','4.12.2','4.12.3'].includes(studioVersion);
 const hasColorProof = () => supportsRegistration() && hasProof() && proofMaterial() === 'color';
 const proofSelected = () => showingProof() && !(hasColorProof() && proofOverlay);
 // At inspection zoom, use the original curves instead of magnifying the preview pixels.
@@ -2220,7 +2220,7 @@ async function editCurrentLineart() {
   const current = session;
   if (side === '3d' || !current?.['has_' + side + '_gold_mask']) return;
   try {
-    const {openEditor} = await import('./editor.js?v=4.12.5');
+    const {openEditor} = await import('./editor.js?v=4.12.6');
     if (current !== session || side !== stageMode || $('lineEditor').open || $('editLineart').disabled) return;
     await openEditor({
       url:sessionUrl(), side, revision:current.revision, board:current.board, angle, request,
@@ -2327,7 +2327,7 @@ function bindActions() {
   $('drawShape').onclick = async () => {
     const current = session;
     try {
-      const {drawShape} = await import('./shape-draw.js?v=4.12.5');
+      const {drawShape} = await import('./shape-draw.js?v=4.12.6');
       if (!current || current !== session || modalOpen() || $('drawShape').disabled) return;
       await drawShape({session,request,url:sessionUrl(),
         onSave:file => mutateSession('正在生成手绘板型',url => request(url+'/upload-shape-mask',filePost(file)),

@@ -594,7 +594,7 @@ def dispatch(method: str, params: dict) -> dict:
         if version not in ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"):
             version = "2025-06-18"
         return {"protocolVersion": version, "capabilities": {"tools": {}},
-                "serverInfo": {"name": "goldtrace", "version": "0.4.6"}}
+                "serverInfo": {"name": "goldtrace", "version": "0.4.7"}}
     if method == "tools/list":
         return {"tools": TOOLS}
     if method == "ping":
