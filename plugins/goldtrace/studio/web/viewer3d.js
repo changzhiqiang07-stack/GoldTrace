@@ -1,4 +1,4 @@
-﻿// Offline viewer. Pass a dedicated, CSS-sized canvas. Texture coordinates use
+// Offline viewer. Pass a dedicated, CSS-sized canvas. Texture coordinates use
 // image rows (v=0 at the top), including for ImageBitmaps, without unpack flips.
 (() => {
   'use strict';

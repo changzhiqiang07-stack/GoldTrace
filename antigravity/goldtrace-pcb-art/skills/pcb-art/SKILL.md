@@ -1,11 +1,11 @@
 ---
 name: pcb-art
-description: Use when the user asks to turn 1 or 2 illustrations into a double-sided PCB art board (彩印沉金、白板黑线 OSP、阻焊字符+沉金、立创EDA .epro 工程、Gerber 包) using the built-in GoldTrace PCB Art Studio v2.1.0 / Studio 4.13.1 plugin. Supports dual-channel AI lineart (default built-in Nano Banana image-generator, or optional browser Gemini via gemini.google.com with automatic corner watermark stripping) and mandatory goldtrace_review visual inspection. Defaults to regular rounded_rect boards with no mono shading unless the user explicitly asks for experimental shaped boards or shading.
+description: Use when the user asks to turn 1 or 2 illustrations into a double-sided PCB art board (彩印沉金、白板黑线 OSP、阻焊字符+沉金、立创EDA .epro 工程、Gerber 包) using the built-in GoldTrace PCB Art Studio v4.14.0 plugin. Supports dual-channel AI lineart (default built-in Nano Banana image-generator, or optional browser Gemini via gemini.google.com with automatic corner watermark stripping) and mandatory goldtrace_review visual inspection. Defaults to regular rounded_rect boards with no mono shading unless the user explicitly asks for experimental shaped boards or shading.
 ---
 
-# GoldTrace PCB Art Studio v2.1.0（Antigravity 自包含插件 · Studio 4.13.1）
+# GoldTrace PCB Art Studio v4.14.0（Antigravity 自包含插件）
 
-本插件运行在独立端口 **`http://127.0.0.1:8782`**（`GOLDTRACE_PLUGIN_MODE=antigravity`），默认折叠「可选：外置 API / 本地提线」面板（展开可使用多平台云端 API / 网页直连；内置本地提线质量有限，不推荐使用）；对旧版 `8781`（Studio `4.12.2`–`4.13.1`）及其他历史端口保持只读兼容与副本升级。
+本插件运行在独立端口 **`http://127.0.0.1:8782`**（`GOLDTRACE_PLUGIN_MODE=antigravity`），默认折叠「可选：外置 API / 本地提线」面板（展开可使用多平台云端 API / 网页直连；内置本地提线质量有限，不推荐使用）；对旧版 `8781`（Studio `4.12.2`–`4.14.0`）及其他历史端口保持只读兼容与副本升级。
 
 - 插件根目录：`%USERPROFILE%\.gemini\config\plugins\goldtrace-pcb-art`
 - 本地工作室地址：`http://127.0.0.1:8782/`
@@ -65,7 +65,7 @@ description: Use when the user asks to turn 1 or 2 illustrations into a double-s
 
 ## 三、标准执行流程（MCP 工具链）
 
-1. **检查/启动工作室**：调用 `goldtrace_status`，确认返回 `http://127.0.0.1:8782/` 与 `version: "4.13.1"`。
+1. **检查/启动工作室**：调用 `goldtrace_status`，确认返回 `http://127.0.0.1:8782/` 与 `version: "4.14.0"`。
 2. **复用预检（仅完全同图同工艺时）**：若确认此前用同一组原文件、顺序和工艺做完且本次无重绘/改参数需求，先调一次 `goldtrace_reuse`；命中则直接复用母稿并跳过出图。
 3. **逐面出线稿**：用通道 A（默认）或通道 B（用户指定浏览器 Gemini）生成 1:1 白底黑线稿，并用 `read_file` 目视确认五官、手指、衣纹连续无崩坏。
 4. **一次性创建工程**：调用 `goldtrace_create`：
@@ -75,7 +75,7 @@ description: Use when the user asks to turn 1 or 2 illustrations into a double-s
 5. **旧工程/已有链接修稿**：
    - 先用 `goldtrace_source` 取全幅原图。
    - 双图按「先正面 → 再用返回的新 `back` 链接导入背面」顺序调 `goldtrace_apply`（绝不要写回旧背面链接）。
-   - `8781`（Studio `4.13.1`–`4.13.1`）等旧端口链接会自动只读升级复制到 `8782`（`4.13.1`）新副本。
+   - `8781`（Studio `4.14.0`–`4.13.1`）等旧端口链接会自动只读升级复制到 `8782`（`4.14.0`）新副本。
 6. **强制目视校样**：调用 `goldtrace_review`（一次读取正反面 `proof_layers` 中全部原尺寸 PNG）：
    - 逐项核对 `detail`（局部放大对比原画/重绘/校正）、`lines`（断线/缺笔）、`overlay`（五官/手指/细饰叠色对位）或 `auto`。
    - 核对 `frame_clearance`、`board_clearance` 和 `checks`；局部检查不等于嘉立创官方 DRC 通过。
@@ -94,4 +94,4 @@ Set-Location "$env:USERPROFILE\.gemini\config\plugins\goldtrace-pcb-art"
 ## 四、硬性边界
 - 未经用户明确授权，绝不自动上传工程到外部平台或下单。
 - 绝不通过关闭检查、放宽 DRC 规则或删除用户要求的金框来掩盖间距告警。
-- 不修改或关闭用户可能同时在 `8781` 运行的独立版 Studio `4.13.1`。
+- 不修改或关闭用户可能同时在 `8781` 运行的独立版 Studio `4.14.0`。

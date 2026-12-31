@@ -15,7 +15,17 @@ import sys
 ROOT = Path(__file__).resolve().parent
 PLUGIN = ROOT / "plugins/goldtrace"
 WORKSPACE = ROOT / "PCB-Studio"
-LOCAL = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local")
+def _local_base() -> Path:
+    if os.name == "nt":
+        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local")
+    if sys.platform == "darwin":
+        return Path.home() / "Library/Application Support"
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+
+
+LOCAL = _local_base()
+VENV_BIN_DIR = "Scripts" if os.name == "nt" else "bin"
+VENV_PY_NAME = "python.exe" if os.name == "nt" else "python"
 MARKET = "goldtrace-local"
 PLUGIN_ID = "goldtrace@goldtrace-local"
 VERSION = re.compile(r"(?:0|[1-9][0-9]{0,8})(?:\.(?:0|[1-9][0-9]{0,8})){2}")
@@ -38,7 +48,8 @@ def package_version() -> str:
                 info = current_path.lstat()
             except FileNotFoundError:
                 break
-            if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+            if stat.S_ISLNK(info.st_mode) or (reparse_flag and getattr(info, "st_file_attributes", 0) & reparse_flag):
                 raise RuntimeError(f"安装包路径 {current_path.relative_to(ROOT)} 是链接，请使用原始解压文件。")
         if not path.is_file():
             raise RuntimeError(f"缺少 {path.relative_to(ROOT)}。请完整解压 ZIP 后再安装。")
@@ -62,14 +73,15 @@ def package_version() -> str:
 def check_environment() -> None:
     data = LOCAL / "GoldTrace"
     venv = data / "venv"
-    for folder in (data, venv, venv / "Scripts"):
+    for folder in (data, venv, venv / VENV_BIN_DIR):
         try:
             info = folder.lstat()
         except FileNotFoundError:
             continue
-        if not stat.S_ISDIR(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+        if not stat.S_ISDIR(info.st_mode) or (reparse_flag and getattr(info, "st_file_attributes", 0) & reparse_flag):
             raise RuntimeError(f"{folder} 已被文件或链接占用，安装程序不会覆盖它。")
-    if venv.exists() and not ((venv / "pyvenv.cfg").is_file() and (venv / "Scripts/python.exe").is_file()):
+    if venv.exists() and not ((venv / "pyvenv.cfg").is_file() and (venv / VENV_BIN_DIR / VENV_PY_NAME).is_file()):
         raise RuntimeError(f"{venv} 已存在且不是完整的 Python 运行环境。请先核对目录内容。")
 
 
@@ -166,7 +178,7 @@ def install(no_open: bool) -> None:
     check_environment()
     # Stay outside the package so local discovery cannot mask a registered market.
     os.chdir(LOCAL)
-    codex = shutil.which("codex.exe") or shutil.which("codex.cmd")
+    codex = shutil.which("codex.exe") or shutil.which("codex.cmd") or shutil.which("codex")
     if not codex:
         fallback = LOCAL / "Programs/OpenAI/Codex/bin/codex.exe"
         if not fallback.is_file():

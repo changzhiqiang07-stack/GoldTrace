@@ -154,6 +154,24 @@ def fitted_coverage(layers: ManufacturingLayers, bottom: bool, size: tuple[int, 
     return coverage
 
 
+_QUANT_LUTS = {
+    step: [min(255, round(x / step) * step) for x in range(256)] * 3 + list(range(256))
+    for step in (2, 4, 6)
+}
+
+
+def _quantize_rgb(image: Image.Image, step: int) -> Image.Image:
+    if step == 1:
+        return image
+    return image.point(_QUANT_LUTS[step])
+
+
+def _encode_png(image: Image.Image, dpi: int, compress_level: int = 6) -> bytes:
+    stream = BytesIO()
+    image.save(stream, "PNG", dpi=(dpi, dpi), compress_level=compress_level)
+    return stream.getvalue()
+
+
 def color_png(layers: ManufacturingLayers, config: ProcessConfig, bottom: bool) -> bytes:
     """Build the same straight-alpha PNG for EPRO, 2D and 3D, once per pipeline result."""
     layer_id = 4 if bottom else 3
@@ -176,18 +194,84 @@ def color_png(layers: ManufacturingLayers, config: ProcessConfig, bottom: bool) 
             alpha = source.getchannel("A").resize(size, Image.Resampling.NEAREST)
         # PNG stores straight RGB. Masked paste would multiply RGB by alpha twice.
         image.putalpha(alpha)
-        for step in (1, 2, 4, 6):
-            candidate = image
-            if step != 1:
-                values = [min(255, round(x / step) * step) for x in range(256)]
-                candidate = image.point(values * 3 + list(range(256)))
-            stream = BytesIO()
-            candidate.save(stream, "PNG", dpi=(dpi, dpi))
-            if stream.tell() <= limit:
-                layers.color_pngs[layer_id] = stream.getvalue()
-                return layers.color_pngs[layer_id]
+
+        def _try(step: int, level: int = 6) -> bytes:
+            return _encode_png(_quantize_rgb(image, step), dpi, compress_level=level)
+
+        data_1 = _try(1)
+        if len(data_1) <= limit:
+            layers.color_pngs[layer_id] = data_1
+            return data_1
+        ratio = len(data_1) / limit
+        smallest = data_1
+
+        # If lossless is barely over the cap, retry once with max zlib compression.
+        if ratio <= 1.06:
+            data_1_hi = _try(1, level=9)
+            if len(data_1_hi) <= limit:
+                layers.color_pngs[layer_id] = data_1_hi
+                return data_1_hi
+            if len(data_1_hi) < len(smallest):
+                smallest = data_1_hi
+
+        # Adaptive step search avoids linear (1 -> 2 -> 4 -> 6) wasted re-encodes
+        # while still picking the finest quantization step that fits under `limit`.
+        if ratio > 1.80:
+            data_6 = _try(6)
+            if len(data_6) < len(smallest):
+                smallest = data_6
+            if len(data_6) <= limit:
+                chosen = data_6
+                data_4 = _try(4)
+                if len(data_4) <= limit:
+                    chosen = data_4
+                    data_2 = _try(2)
+                    if len(data_2) <= limit:
+                        chosen = data_2
+                layers.color_pngs[layer_id] = chosen
+                return chosen
+        elif ratio <= 1.25:
+            data_2 = _try(2)
+            if len(data_2) <= limit:
+                layers.color_pngs[layer_id] = data_2
+                return data_2
+            if len(data_2) < len(smallest):
+                smallest = data_2
+            data_4 = _try(4)
+            if len(data_4) <= limit:
+                layers.color_pngs[layer_id] = data_4
+                return data_4
+            if len(data_4) < len(smallest):
+                smallest = data_4
+            data_6 = _try(6)
+            if len(data_6) <= limit:
+                layers.color_pngs[layer_id] = data_6
+                return data_6
+            if len(data_6) < len(smallest):
+                smallest = data_6
+        else:
+            data_4 = _try(4)
+            if len(data_4) < len(smallest):
+                smallest = data_4
+            if len(data_4) <= limit:
+                chosen = data_4
+                data_2 = _try(2)
+                if len(data_2) <= limit:
+                    chosen = data_2
+                layers.color_pngs[layer_id] = chosen
+                return chosen
+            data_6 = _try(6)
+            if len(data_6) <= limit:
+                layers.color_pngs[layer_id] = data_6
+                return data_6
+            if len(data_6) < len(smallest):
+                smallest = data_6
+
+        if dpi <= 1:
+            layers.color_pngs[layer_id] = smallest
+            return smallest
         # Only reduce DPI if mild RGB quantization did not fit. Reintegrate the curves.
-        dpi = max(1, int(dpi * .96 * math.sqrt(limit / stream.tell())))
+        dpi = max(1, min(dpi - 1, int(dpi * .96 * math.sqrt(limit / len(smallest)))))
 
 
 def ink_on_white(layers: ManufacturingLayers, config: ProcessConfig, bottom: bool) -> Image.Image:

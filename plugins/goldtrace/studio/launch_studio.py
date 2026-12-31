@@ -40,7 +40,7 @@ def _studio_port() -> int:
 
 PORT = _studio_port()
 URL = f"http://127.0.0.1:{PORT}"
-STUDIO_VERSION = "4.13.1"
+STUDIO_VERSION = "4.14.0"
 
 
 def _health(url: str = URL, timeout: float | None = None) -> tuple[bool, bool, dict | None]:

@@ -20,7 +20,7 @@ from runtime import HOST, PORT, STUDIO_VERSION, URL, start_studio
 
 MAX_FILE = 48 * 1024 * 1024
 MAX_RESPONSE = 128 * 1024 * 1024
-LEGACY_STUDIOS = {8774: ("4.7.0",), 8775: ("4.8.0",), 8776: ("4.9.0",), 8777: ("4.10.0",), 8778: ("4.11.0",), 8779: ("4.12.0",), 8780: ("4.12.1",), 8781: ("4.12.2", "4.12.3", "4.13.0", "4.13.1")}
+LEGACY_STUDIOS = {8774: ("4.7.0",), 8775: ("4.8.0",), 8776: ("4.9.0",), 8777: ("4.10.0",), 8778: ("4.11.0",), 8779: ("4.12.0",), 8780: ("4.12.1",), 8781: ("4.12.2", "4.12.3", "4.13.0", "4.13.1", "4.14.0")}
 DETAIL_PORTS = (8777, 8778, 8779, 8780, 8781, PORT)
 PROOF_HINT_PORTS = (8776, *DETAIL_PORTS)
 STUDIO_HOSTS = {f"{HOST}:{port}" for port in (PORT, *LEGACY_STUDIOS)}
@@ -44,7 +44,7 @@ def field(label: str) -> dict:
     return {"type": "string", "description": label, "minLength": 1}
 
 
-LINK = field("GoldTrace 本机画稿链接，包含 session、view、revision。4.9 至 4.13 可附加 proof=lines 或 proof=overlay。")
+LINK = field("GoldTrace 本机画稿链接，包含 session、view、revision。4.9 至 4.14 可附加 proof=lines 或 proof=overlay。")
 INK = field("与该面原图对应的白底黑线母稿绝对路径。彩色画稿先由 Antigravity 内置图像生成（或可选浏览器 Gemini）逐面精绘。已有成品线稿可直接传该面原图路径。")
 MODE = {"type": "string", "enum": list(MODES), "description": "osp 白板黑线，enig 白板金线，color 彩印沉金，keep 保留工艺。"}
 ZONES = {
@@ -128,7 +128,7 @@ TOOLS = [
                                  "description": "detail 放大对照原画、重绘稿与校正稿，lines 看矢量线条，overlay 叠加彩印，auto 按工艺选择。"
                                                 "显式 layer（含 auto）优先于链接中的 proof。两者均省略时按 auto 处理。"}},
          ["link"]),
-    tool("goldtrace_align", "在 GoldTrace 4.13 新副本中微调指定面的彩印沉金对位，保留原工程。"
+    tool("goldtrace_align", "在 GoldTrace 4.14 新副本中微调指定面的彩印沉金对位，保留原工程。"
          "仅当用户需要，且可以从最新 overlay 校样明确辨认金线位置、目标和 alignment 坐标时使用。"
          "仅移动线条，不补线。处理后重新校验新副本正背面的单独金线与叠色。",
          {"link": LINK, "moves": MOVES}, ["link", "moves"]),
@@ -141,7 +141,7 @@ def _parse_studio_link(link: str) -> tuple[str, str, int, int, str]:
         raise ValueError("画稿链接含无效字符。")
     parts = urlsplit(link)
     if (parts.scheme, parts.path, parts.fragment) != ("http", "/", "") or parts.netloc not in STUDIO_HOSTS:
-        raise ValueError("只支持 GoldTrace 4.7 至 4.13 的本机画稿链接。")
+        raise ValueError("只支持 GoldTrace 4.7 至 4.14 的本机画稿链接。")
     query = parse_qs(parts.query, strict_parsing=True, keep_blank_values=True, max_num_fields=4)
     if any(len(values) != 1 for values in query.values()):
         raise ValueError("画稿链接中不能有重复参数。")
@@ -149,7 +149,7 @@ def _parse_studio_link(link: str) -> tuple[str, str, int, int, str]:
     if "proof" in query:
         layer = query.pop("proof")[0]
         if parts.port not in PROOF_HINT_PORTS or layer not in ("lines", "overlay"):
-            raise ValueError("只有 4.9 至 4.13 工作室支持 proof=lines 或 proof=overlay。")
+            raise ValueError("只有 4.9 至 4.14 工作室支持 proof=lines 或 proof=overlay。")
     if set(query) != {"session", "view", "revision"}:
         raise ValueError("请使用工作室的「复制 Antigravity 精绘请求」，链接需包含原稿版本。")
     key, face, version = (query[k][0] for k in ("session", "view", "revision"))
@@ -600,11 +600,11 @@ def _execute(name: str, args: dict) -> tuple[dict, bytes | list[bytes] | None]:
         sid, side, revision, port, link_layer = _parse_studio_link(args["link"])
         if name == "goldtrace_align":
             if port != PORT:
-                raise ValueError("局部微调仅支持 GoldTrace 4.13 工作室。")
+                raise ValueError("局部微调仅支持 GoldTrace 4.14 工作室。")
             validate_moves(args["moves"])
         if port in LEGACY_STUDIOS:
             if args.get("layer") == "detail" and port not in DETAIL_PORTS:
-                raise ValueError("旧工程仅支持原有校样。请先在 GoldTrace 4.13 副本中导入母稿并核对。")
+                raise ValueError("旧工程仅支持原有校样。请先在 GoldTrace 4.14 副本中导入母稿并核对。")
             health = request("/api/health", port=port)
             if health.get("service") != "goldtrace-local" or health.get("version") not in LEGACY_STUDIOS[port]:
                 raise ValueError("旧链接的工作室版本不符，请打开保存的工程。")
@@ -654,7 +654,7 @@ def dispatch(method: str, params: dict) -> dict:
         if version not in ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"):
             version = "2025-06-18"
         return {"protocolVersion": version, "capabilities": {"tools": {}},
-                "serverInfo": {"name": "goldtrace", "version": "2.1.0"}}
+                "serverInfo": {"name": "goldtrace", "version": "4.14.0"}}
     if method == "tools/list":
         return {"tools": TOOLS}
     if method == "ping":

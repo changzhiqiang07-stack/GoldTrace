@@ -361,7 +361,7 @@ def main() -> None:
     epro_bytes = export_epro_bytes(out.layers, eff_cfg, args.project_name)
     epro_validation = validate_epro_bytes(
         epro_bytes,
-        min_spacing_mm=eff_cfg.min_spacing_mm,
+        min_spacing_mm=eff_cfg.min_copper_spacing_mm,
         edge_clearance_mm=eff_cfg.edge_clearance_mm,
     )
     expected_slots = len(out.layers.board.cutouts_mm)

@@ -1,4 +1,4 @@
-﻿"""Selective UV print and physical foil artwork, in each side's own viewing orientation."""
+"""Selective UV print and physical foil artwork, in each side's own viewing orientation."""
 
 from __future__ import annotations
 

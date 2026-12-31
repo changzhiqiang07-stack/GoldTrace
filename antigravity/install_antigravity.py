@@ -33,7 +33,8 @@ def _check_no_links(base: Path) -> None:
         return
     for item in [base, *base.rglob("*")]:
         info = item.lstat()
-        if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+        if stat.S_ISLNK(info.st_mode) or (reparse_flag and getattr(info, "st_file_attributes", 0) & reparse_flag):
             raise RuntimeError(f"检测到符号链接/重解析点：{item}，请使用完整解压目录。")
 
 
@@ -62,7 +63,7 @@ def install(check_only: bool = False, skip_setup: bool = False, skip_start: bool
     if sys.version_info < (3, 10):
         raise RuntimeError("请安装 Python 3.10 或更新版本，并勾选 Add Python to PATH。")
     ver, studio_ver = verify_bundle()
-    print(f"    插件版本: v{ver} | Studio 核心: v{studio_ver}", flush=True)
+    print(f"    GoldTrace 版本: v{ver}", flush=True)
     if check_only:
         print("校验通过（--check-only 未修改本机目录）。")
         return
@@ -77,13 +78,14 @@ def install(check_only: bool = False, skip_setup: bool = False, skip_start: bool
         staging,
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".cache", "*.gtpcb"),
     )
-    # If `python` is not on PATH, pin sys.executable in the installed copy only.
+    # If `python` is not on PATH, prefer `python3` (common on macOS/Linux) before pinning sys.executable.
     if shutil.which("python") is None:
+        fallback_py = "python3" if shutil.which("python3") is not None else sys.executable
         cfg_path = staging / "mcp_config.json"
         cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
-        cfg["mcpServers"]["goldtrace_studio"]["command"] = sys.executable
+        cfg["mcpServers"]["goldtrace_studio"]["command"] = fallback_py
         cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        print(f"    PATH 未找到 python，已绑定当前解释器：{sys.executable}", flush=True)
+        print(f"    PATH 未找到 python，已绑定解释器：{fallback_py}", flush=True)
 
     backup = DEST_ROOT / ".goldtrace-pcb-art.backup"
     if backup.exists():
@@ -135,7 +137,7 @@ def install(check_only: bool = False, skip_setup: bool = False, skip_start: bool
     else:
         print("[4/4] 已跳过启动自检（--skip-start）。", flush=True)
 
-    print(f"\nGoldTrace PCB Art Studio v{ver}（Studio {studio_ver}）已安装到：{DEST_PLUGIN}")
+    print(f"\nGoldTrace PCB Art Studio v{ver} 已安装到：{DEST_PLUGIN}")
     print("请在 Antigravity 中刷新或重启应用，使新插件 / MCP 工具生效。")
     print("提示：不会修改你的 ~/.gemini/config/config.json。")
 
