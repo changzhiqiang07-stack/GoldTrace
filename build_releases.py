@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import zipfile
 
-VERSION = "4.14.0"
+VERSION = "4.14.1"
 REPO = Path(__file__).resolve().parent
 STUDIO_SRC = REPO / "plugins/goldtrace/studio"
 CODEX_SRC = REPO / "plugins/goldtrace"

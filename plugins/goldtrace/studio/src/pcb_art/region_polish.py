@@ -518,10 +518,24 @@ def prepare_external_lineart(
     img.save(out_path, format="PNG")
     mtime_ns, size, digest, _ = _file_fingerprint(out_path)
     launched = False
-    if launch and os.name == "nt":
+    if launch:
         try:
-            os.startfile(str(out_path))  # type: ignore[attr-defined]
-            launched = True
+            if os.name == "nt":
+                os.startfile(str(out_path))  # type: ignore[attr-defined]
+                launched = True
+            else:
+                import shutil
+                import subprocess
+                opener = "open" if sys.platform == "darwin" else shutil.which("xdg-open")
+                if opener:
+                    subprocess.Popen(
+                        [opener, str(out_path)],
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        start_new_session=True,
+                    )
+                    launched = True
         except OSError:
             launched = False
     return HotReloadWatch(path=str(out_path), mtime_ns=mtime_ns, size=size, sha256=digest), launched

@@ -36,12 +36,12 @@ def _studio_port() -> int:
 STUDIO = Path(__file__).resolve().parent / "studio"
 HOST = "127.0.0.1"
 PORT = _studio_port()
-STUDIO_VERSION = "4.14.0"
+STUDIO_VERSION = "4.14.1"
 URL = f"http://{HOST}:{PORT}"
 VENV_PYTHON = "Scripts/python.exe" if os.name == "nt" else "bin/python"
 HIDDEN = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 _LOCK = threading.Lock()
-_SETUP_HINT = "请在解压后的插件根目录执行 python -B plugins/goldtrace/runtime.py --setup。"
+_SETUP_HINT = "请在解压后的插件根目录执行 python3 -B plugins/goldtrace/runtime.py --setup（Windows 用 python）。"
 _PEP508_DEP_RE = re.compile(
     r"^[A-Za-z0-9][A-Za-z0-9_.-]*(?:\[[A-Za-z0-9_,.-]+\])?(?:\s*(?:>=|<=|==|!=|~=|>|<)\s*[A-Za-z0-9.*+-]+(?:\s*,\s*(?:>=|<=|==|!=|~=|>|<)\s*[A-Za-z0-9.*+-]+)*)?$"
 )
@@ -99,7 +99,8 @@ def _runtime_copy(version: str) -> Path:
     # Resolve the *existing* engine folder, not the future path of its parent.
     base = _app_data() / "engines"
     base.mkdir(parents=True, exist_ok=True)
-    if base.is_symlink() or getattr(base.lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+    reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+    if base.is_symlink() or (reparse_flag and getattr(base.lstat(), "st_file_attributes", 0) & reparse_flag):
         raise RuntimeError("工作室运行目录不可使用符号链接或目录联接。")
     resolved_base = base.resolve(strict=True)
     directory = resolved_base / f"{version}-{checksum.hexdigest()[:16]}"
@@ -229,7 +230,12 @@ def setup() -> None:
     if sys.version_info < (3, 10):
         raise RuntimeError("请先安装 Python 3.10 或更新版本。")
     version, dependencies = _project()
-    environment = _app_data() / "venv"
+    data_root = _app_data()
+    reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+    if data_root.exists() and (data_root.is_symlink() or (reparse_flag and getattr(data_root.lstat(), "st_file_attributes", 0) & reparse_flag)):
+        raise RuntimeError(f"{data_root} 是符号链接或目录联接，请检查后重试。")
+    data_root.mkdir(parents=True, exist_ok=True)
+    environment = data_root / "venv"
     python = environment / VENV_PYTHON
     if environment.exists() and (not (environment / "pyvenv.cfg").is_file() or not python.is_file()):
         if environment.is_symlink() or getattr(environment.lstat(), "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0):

@@ -19,7 +19,7 @@ if str(SRC) not in sys.path:
 
 import uvicorn
 
-STUDIO_VERSION = "4.14.0"
+STUDIO_VERSION = "4.14.1"
 
 
 def _default_port() -> int:

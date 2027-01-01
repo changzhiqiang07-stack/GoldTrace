@@ -12,7 +12,7 @@ from pcb_art.server import app, _upload_resolution_warning
 
 def test_unified_version_across_repo() -> None:
     ver = pcb_art.__version__
-    assert ver == app.version == "4.14.0"
+    assert ver == app.version == "4.14.1"
 
     # When run inside the full source repository, verify every manifest & launcher matches.
     studio_dir = Path(__file__).resolve().parents[1]

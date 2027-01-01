@@ -2229,7 +2229,7 @@ async function editCurrentLineart() {
   const current = session;
   if (side === '3d' || !current?.['has_' + side + '_gold_mask']) return;
   try {
-    const {openEditor} = await import('./editor.js?v=4.14.0');
+    const {openEditor} = await import('./editor.js?v=4.14.1');
     if (current !== session || side !== stageMode || $('lineEditor').open || $('editLineart').disabled) return;
     await openEditor({
       url:sessionUrl(), side, revision:current.revision, board:current.board, angle, request,
@@ -2260,7 +2260,7 @@ async function editArtwork() {
     if (!current['has_' + side + '_gold_mask']) return toast('请先点击「一键生成双面板」提取线稿，再进行区域改色。');
   }
   try {
-    const {openArtwork} = await import('./artwork.js?v=4.14.0');
+    const {openArtwork} = await import('./artwork.js?v=4.14.1');
     if (modalOpen() || session !== current || side !== stageMode || $('editArtwork').disabled) return;
     const mask = back ? cfg.back_mask_color : cfg.mask_color;
     const silk = back ? cfg.back_silk_color : cfg.silk_color;
@@ -2336,7 +2336,7 @@ function bindActions() {
   $('drawShape').onclick = async () => {
     const current = session;
     try {
-      const {drawShape} = await import('./shape-draw.js?v=4.14.0');
+      const {drawShape} = await import('./shape-draw.js?v=4.14.1');
       if (!current || current !== session || modalOpen() || $('drawShape').disabled) return;
       await drawShape({session,request,url:sessionUrl(),
         onSave:file => mutateSession('正在生成手绘板型',url => request(url+'/upload-shape-mask',filePost(file)),

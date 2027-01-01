@@ -28,6 +28,16 @@ REQUIRED = (
 )
 
 
+def _mcp_python_command() -> str:
+    if os.name == "nt":
+        return "python" if shutil.which("python") else sys.executable
+    if shutil.which("python3"):
+        return "python3"
+    if shutil.which("python"):
+        return "python"
+    return sys.executable
+
+
 def _check_no_links(base: Path) -> None:
     if not base.exists():
         return
@@ -78,14 +88,13 @@ def install(check_only: bool = False, skip_setup: bool = False, skip_start: bool
         staging,
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".cache", "*.gtpcb"),
     )
-    # If `python` is not on PATH, prefer `python3` (common on macOS/Linux) before pinning sys.executable.
-    if shutil.which("python") is None:
-        fallback_py = "python3" if shutil.which("python3") is not None else sys.executable
+    mcp_py = _mcp_python_command()
+    if mcp_py != "python":
         cfg_path = staging / "mcp_config.json"
         cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
-        cfg["mcpServers"]["goldtrace_studio"]["command"] = fallback_py
-        cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        print(f"    PATH 未找到 python，已绑定解释器：{fallback_py}", flush=True)
+        cfg["mcpServers"]["goldtrace_studio"]["command"] = mcp_py
+        cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+        print(f"    已将 MCP 启动命令适配为：{mcp_py}", flush=True)
 
     backup = DEST_ROOT / ".goldtrace-pcb-art.backup"
     if backup.exists():

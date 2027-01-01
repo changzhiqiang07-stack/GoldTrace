@@ -109,7 +109,7 @@ from .pipeline import (
 ROOT_DIR = Path(__file__).resolve().parents[2]
 WEB_DIR = ROOT_DIR / "web"
 
-app = FastAPI(title="GoldTrace Studio — PCB Art Generator", version="4.14.0")
+app = FastAPI(title="GoldTrace Studio — PCB Art Generator", version="4.14.1")
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "[::1]", "testserver"])
 app.include_router(bridge.router)
 app.include_router(reuse_router)

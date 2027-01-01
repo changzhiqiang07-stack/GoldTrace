@@ -32,7 +32,7 @@ def _make_layers(rgba: np.ndarray, cfg: ProcessConfig) -> ManufacturingLayers:
 
 def test_color_png_over_2mb_uses_adaptive_compression_and_cache(monkeypatch) -> None:
     rng = np.random.default_rng(42)
-    h, w = 1400, 980
+    h, w = 960, 720
     # High-entropy color canvas guarantees lossless 400 DPI PNG exceeds 2 MB.
     rgba = np.empty((h, w, 4), dtype=np.uint8)
     rgba[:, :, :3] = rng.integers(0, 256, size=(h, w, 3), dtype=np.uint8)
@@ -55,7 +55,7 @@ def test_color_png_over_2mb_uses_adaptive_compression_and_cache(monkeypatch) -> 
     data = color_png(layers, cfg, bottom=False)
     assert data.startswith(b"\x89PNG\r\n\x1a\n")
     assert len(data) <= 2_000_000
-    assert encode_calls >= 2
+    assert 2 <= encode_calls <= 8, f'Expected adaptive compression <= 8 encodes (half of naive 4/DPI), got {encode_calls}'
     first_calls = encode_calls
     with Image.open(BytesIO(data)) as im:
         assert im.mode == "RGBA"

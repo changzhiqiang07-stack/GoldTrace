@@ -1,8 +1,8 @@
 {
   "name": "goldtrace-pcb-art",
   "displayName": "GoldTrace PCB Art Studio",
-  "version": "4.14.0",
-  "description": "自包含的 Antigravity PCB 艺术板插件（v4.14.0）：内置双通道原生 AI 提线（Nano Banana / 可选浏览器 Gemini 自动去角标）并可展开多平台云端 API；推荐规则方形板与彩印沉金/纯线稿白板黑线，支持文字/图案旋转 artRotate 与纯 FILL 0-DRC 嘉立创 .epro 导出。",
+  "version": "4.14.1",
+  "description": "自包含的 Antigravity PCB 艺术板插件（v4.14.1）：内置双通道原生 AI 提线（Nano Banana / 可选浏览器 Gemini 自动去角标）并可展开多平台云端 API；推荐规则方形板与彩印沉金/纯线稿白板黑线，支持文字/图案旋转 artRotate 与纯 FILL 0-DRC 嘉立创 .epro 导出。",
   "logo": "assets/logo.svg",
   "repository": "https://github.com/changzhiqiang07-stack/GoldTrace",
   "suggestedPrompts": [

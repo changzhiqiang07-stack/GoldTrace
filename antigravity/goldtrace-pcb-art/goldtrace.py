@@ -20,7 +20,7 @@ from runtime import HOST, PORT, STUDIO_VERSION, URL, start_studio
 
 MAX_FILE = 48 * 1024 * 1024
 MAX_RESPONSE = 128 * 1024 * 1024
-LEGACY_STUDIOS = {8774: ("4.7.0",), 8775: ("4.8.0",), 8776: ("4.9.0",), 8777: ("4.10.0",), 8778: ("4.11.0",), 8779: ("4.12.0",), 8780: ("4.12.1",), 8781: ("4.12.2", "4.12.3", "4.13.0", "4.13.1", "4.14.0")}
+LEGACY_STUDIOS = {8774: ("4.7.0",), 8775: ("4.8.0",), 8776: ("4.9.0",), 8777: ("4.10.0",), 8778: ("4.11.0",), 8779: ("4.12.0",), 8780: ("4.12.1",), 8781: ("4.12.2", "4.12.3", "4.13.0", "4.13.1", "4.14.1", "4.14.1")}
 DETAIL_PORTS = (8777, 8778, 8779, 8780, 8781, PORT)
 PROOF_HINT_PORTS = (8776, *DETAIL_PORTS)
 STUDIO_HOSTS = {f"{HOST}:{port}" for port in (PORT, *LEGACY_STUDIOS)}
@@ -654,7 +654,7 @@ def dispatch(method: str, params: dict) -> dict:
         if version not in ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"):
             version = "2025-06-18"
         return {"protocolVersion": version, "capabilities": {"tools": {}},
-                "serverInfo": {"name": "goldtrace", "version": "4.14.0"}}
+                "serverInfo": {"name": "goldtrace", "version": "4.14.1"}}
     if method == "tools/list":
         return {"tools": TOOLS}
     if method == "ping":

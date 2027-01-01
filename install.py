@@ -70,10 +70,47 @@ def package_version() -> str:
     raise RuntimeError("市场来源、插件名称或版本不匹配。请使用完整的 GoldTrace 安装包。")
 
 
+def _mcp_python_command() -> str:
+    if os.name == "nt":
+        return "python" if shutil.which("python") else sys.executable
+    if shutil.which("python3"):
+        return "python3"
+    if shutil.which("python"):
+        return "python"
+    return sys.executable
+
+
+def _configure_mcp_python(plugin_dir: Path = PLUGIN) -> str:
+    """Ensure Codex MCP config uses a python command that actually exists on this OS."""
+    cmd = _mcp_python_command()
+    for rel in (".mcp.json", "mcp.json"):
+        cfg_path = plugin_dir / rel
+        if not cfg_path.is_file():
+            continue
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        srv = data.get("mcpServers", {}).get("goldtrace")
+        if isinstance(srv, dict) and srv.get("command") != cmd:
+            srv["command"] = cmd
+            cfg_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+    return cmd
+
+
+def ensure_local_dir() -> Path:
+    try:
+        info = LOCAL.lstat()
+    except FileNotFoundError:
+        LOCAL.mkdir(parents=True, exist_ok=True)
+        return LOCAL
+    reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+    if not stat.S_ISDIR(info.st_mode) or (reparse_flag and getattr(info, "st_file_attributes", 0) & reparse_flag):
+        raise RuntimeError(f"{LOCAL} 已被文件或链接占用，安装程序不会覆盖它。")
+    return LOCAL
+
+
 def check_environment() -> None:
     data = LOCAL / "GoldTrace"
     venv = data / "venv"
-    for folder in (data, venv, venv / VENV_BIN_DIR):
+    for folder in (LOCAL, data, venv, venv / VENV_BIN_DIR):
         try:
             info = folder.lstat()
         except FileNotFoundError:
@@ -173,17 +210,25 @@ def installed(codex: str, version: str) -> bool:
 def install(no_open: bool) -> None:
     print("[1/4] 检查安装包、Python 和 Codex CLI", flush=True)
     if sys.version_info < (3, 10):
-        raise RuntimeError("请安装 Python 3.10 或更新版本，并勾选 Add Python to PATH。")
+        raise RuntimeError("请安装 Python 3.10 或更新版本（Windows 安装时请勾选 Add Python to PATH）。")
     version = package_version()
     check_environment()
+    ensure_local_dir()
     # Stay outside the package so local discovery cannot mask a registered market.
     os.chdir(LOCAL)
     codex = shutil.which("codex.exe") or shutil.which("codex.cmd") or shutil.which("codex")
     if not codex:
-        fallback = LOCAL / "Programs/OpenAI/Codex/bin/codex.exe"
-        if not fallback.is_file():
+        fallbacks = [LOCAL / "Programs/OpenAI/Codex/bin/codex.exe"]
+        if sys.platform == "darwin":
+            fallbacks.extend([
+                Path("/Applications/Codex.app/Contents/Resources/codex"),
+                Path("/opt/homebrew/bin/codex"),
+                Path("/usr/local/bin/codex"),
+            ])
+        found = next((str(p) for p in fallbacks if p.is_file()), None)
+        if not found:
             raise RuntimeError("未找到 Codex CLI。请先安装或更新 Codex，并确认 codex plugin --help 可用。")
-        codex = str(fallback)
+        codex = found
     if registered(codex):
         installed(codex, version)
 
@@ -191,7 +236,8 @@ def install(no_open: bool) -> None:
     if subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", str(PLUGIN / "runtime.py"), "--setup"], cwd=LOCAL).returncode:
         raise RuntimeError("运行环境安装失败。请检查上方 Python 或 pip 提示、网络和磁盘空间后重试。")
 
-    print("[3/4] 注册并核对本地插件市场", flush=True)
+    mcp_cmd = _configure_mcp_python(PLUGIN)
+    print(f"[3/4] 注册并核对本地插件市场（MCP 启动命令：{mcp_cmd}）", flush=True)
     if not registered(codex):
         added = subprocess.run([codex, "plugin", "marketplace", "add", str(ROOT)], cwd=LOCAL)
         if added.returncode or not registered(codex):

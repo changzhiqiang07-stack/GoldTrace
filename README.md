@@ -1,16 +1,16 @@
-# GoldTrace · AI 艺术 PCB 工作室（v4.14.0）
+# GoldTrace · AI 艺术 PCB 工作室（v4.14.1）
 
-**MIT 开源许可** · **Windows / macOS / Linux** · 全版本统一版本号 **`v4.14.0`**，提供**三种下载形态（独立版 + Codex 插件版 + Antigravity 插件版）**，核心制板能力完全对齐：
+**MIT 开源许可** · **Windows / macOS / Linux** · 全版本统一版本号 **`v4.14.1`**，提供**三种下载形态（独立版 + Codex 插件版 + Antigravity 插件版）**，核心制板能力完全对齐：
 
-## 下载选择（v4.14.0）
+## 下载选择（v4.14.1）
 
 | 版本 | 适合谁 | Windows / macOS·Linux 入口 | 提线方式 | 下载链接 |
 | --- | --- | --- | --- | --- |
-| **独立软件版** | 不想装任何 AI 客户端，双击或命令行直接用 | `启动GoldTrace.cmd` / `./start_goldtrace.sh` | **多平台云端 API** + 网页会员直连 | [GoldTrace-Standalone-4.14.0.zip](https://github.com/changzhiqiang07-stack/GoldTrace/releases/download/v4.14.0/GoldTrace-Standalone-4.14.0.zip) |
-| **Codex 插件版** | 使用 Codex 对话制板 | `安装插件.cmd` / `./install_codex.sh` | **Codex 内置 `image_gen`** + 可展开云端 API | [GoldTrace-Codex-4.14.0.zip](https://github.com/changzhiqiang07-stack/GoldTrace/releases/download/v4.14.0/GoldTrace-Codex-4.14.0.zip) |
-| **Antigravity 插件版** | 使用 Antigravity 对话制板 | `安装Antigravity插件.cmd` / `./install_antigravity.sh` | **Nano Banana / 浏览器 Gemini（自动去角标）** + 可展开云端 API | [GoldTrace-Antigravity-4.14.0.zip](https://github.com/changzhiqiang07-stack/GoldTrace/releases/download/v4.14.0/GoldTrace-Antigravity-4.14.0.zip) |
+| **独立软件版** | 不想装任何 AI 客户端，双击或命令行直接用 | `启动GoldTrace.cmd` / `./start_goldtrace.sh` | **多平台云端 API** + 网页会员直连 | [GoldTrace-Standalone-4.14.1.zip](https://github.com/changzhiqiang07-stack/GoldTrace/releases/download/v4.14.1/GoldTrace-Standalone-4.14.1.zip) |
+| **Codex 插件版** | 使用 Codex 对话制板 | `安装插件.cmd` / `./install_codex.sh` | **Codex 内置 `image_gen`** + 可展开云端 API | [GoldTrace-Codex-4.14.1.zip](https://github.com/changzhiqiang07-stack/GoldTrace/releases/download/v4.14.1/GoldTrace-Codex-4.14.1.zip) |
+| **Antigravity 插件版** | 使用 Antigravity 对话制板 | `安装Antigravity插件.cmd` / `./install_antigravity.sh` | **Nano Banana / 浏览器 Gemini（自动去角标）** + 可展开云端 API | [GoldTrace-Antigravity-4.14.1.zip](https://github.com/changzhiqiang07-stack/GoldTrace/releases/download/v4.14.1/GoldTrace-Antigravity-4.14.1.zip) |
 
-全部安装包与校验值见 [Releases v4.14.0](https://github.com/changzhiqiang07-stack/GoldTrace/releases/tag/v4.14.0) · [SHA256SUMS.txt](SHA256SUMS.txt) · [安装和使用说明](安装说明.md) · [MIT LICENSE](LICENSE)。
+全部安装包与校验值见 [Releases v4.14.1](https://github.com/changzhiqiang07-stack/GoldTrace/releases/tag/v4.14.1) · [SHA256SUMS.txt](SHA256SUMS.txt) · [安装和使用说明](安装说明.md) · [MIT LICENSE](LICENSE)。
 
 > [!IMPORTANT]
 > **使用建议（必读）**
@@ -18,16 +18,16 @@
 > - **阴影建议**：无彩印黑白阴影（`cel_duo` / 四阶分色 / 漫画网点 / 45° 斜排线）目前效果不佳，**不推荐使用**；无彩印板建议保持默认「无阴影」纯线稿，想要明暗层次请直接选用**彩印沉金**工艺。
 > - **提线建议**：内置本地算法提线质量有限，**不推荐使用**；独立版强烈建议配置**云端 API**（ModelScope / NVIDIA NIM / Gemini API / OpenAI 兼容 API）或网页会员直连，插件版直接使用 Codex / Antigravity 原生 AI 提线。
 
-## v4.14.0 关键修复与改进
+## v4.14.1 关键修复与改进
 
 - **修复 CLI 导出后崩溃**：修正 `cli.py` 中不存在的 `eff_cfg.min_spacing_mm` → `eff_cfg.min_copper_spacing_mm`。
 - **优化彩印大图 > 2 MB 压缩策略**：`print_ink.py:color_png()` 改为自适应量化档位探测，避免每次都线性重压 `(1 -> 2 -> 4 -> 6)` 多遍。
 - **补齐自动化测试**：在 `plugins/goldtrace/studio/tests/` 新增 `pytest` 回归测试（CLI 出包、大图压缩次数、水印清理、`WORK_BADGE` 旋转保护框、`.epro` 校验、版本号一致性、缩略图提醒）。
-- **统一版本号**：告别并行多套版本号，核心引擎、独立版、Codex 插件版与 Antigravity 插件版全部统一为 **`v4.14.0`**。
+- **统一版本号**：告别并行多套版本号，核心引擎、独立版、Codex 插件版与 Antigravity 插件版全部统一为 **`v4.14.1`**。
 - **跨平台入口**：新增 `start_goldtrace.sh`、`install_codex.sh`、`open_studio_project.sh`、`antigravity/install_antigravity.sh`（macOS / Linux 均可直接运行），并跨平台适配 `install.py` 与 `install_antigravity.py`。
 - **开源许可**：新增标准 **MIT License**（`LICENSE`），允许自由使用、修改与分发。
 
-## 功能对齐清单（v4.14.0）
+## 功能对齐清单（v4.14.1）
 
 | 功能 | 独立版 | Codex 插件版 | Antigravity 插件版 | 状态 / 建议 |
 | --- | :---: | :---: | :---: | --- |
