@@ -47,3 +47,23 @@ def test_upload_resolution_warning_flags_thumbnail_and_allows_hd() -> None:
     warn = _upload_resolution_warning([("正面图", small, "p12345_square1200.jpg")])
     assert warn and "250×250" in warn
     assert _upload_resolution_warning([("正面图", large, "artwork_full.png")]) == ""
+
+
+def test_antigravity_legacy_8781_versions_unique_and_complete() -> None:
+    import ast
+    studio_dir = Path(__file__).resolve().parents[1]
+    repo_root = studio_dir.parents[2]
+    ag_gt = repo_root / "antigravity/goldtrace-pcb-art/goldtrace.py"
+    if not ag_gt.is_file():
+        return
+    tree = ast.parse(ag_gt.read_text(encoding="utf-8"), filename=str(ag_gt))
+    legacy = None
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "LEGACY_STUDIOS" for t in node.targets):
+            legacy = ast.literal_eval(node.value)
+            break
+    assert legacy is not None and 8781 in legacy
+    vers = legacy[8781]
+    assert len(vers) == len(set(vers)), f"Duplicate entries in LEGACY_STUDIOS[8781]: {vers}"
+    for expected in ("4.12.2", "4.12.3", "4.13.0", "4.13.1", "4.14.0", pcb_art.__version__):
+        assert expected in vers, f"Missing {expected} in LEGACY_STUDIOS[8781]: {vers}"
